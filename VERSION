@@ -96,6 +96,11 @@ FIXED
     @ field sends "sb SITREP@USA", the same as typing SITREP@USA in To.
   - Settings > Bulletins said the category list refreshes every 10
     days; it is every 30.
+  - The Drafts "Saved" and Outbox "Queued" columns showed the raw UTC
+    time stamp ("2026-11-29 18:17"), hours off and too wide for the
+    column. They now show your local time as "29-Nov 12:17", on one line.
+  - Settings > App: big blank gaps between the notes are gone, and the
+    data-directory note sits under its own box.
   - Packet through Direwolf or (Qt)SoundModem stopped working on this
     dev branch after the "modem decides" change: the first BBS reply
     that took a moment to arrive crashed the session. Fixed.

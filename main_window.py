@@ -36,7 +36,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import (Qt, QThread, pyqtSignal, QSize, QTimer, QTime,
                           QObject, QEvent)
 from PyQt6.QtGui import (QFont, QColor, QTextCursor, QPalette, QAction, QPixmap,
-                         QShortcut, QKeySequence)
+                         QShortcut, QKeySequence, QTextDocument)
 
 from transport import TelnetTransport
 from transport import VARA_MODEMS, vara_address, entry_vara_address
@@ -158,6 +158,21 @@ def load_config():
                 "messages are not affected.\n\n"
                 f"The damaged file was kept as:\n{kept}")
             return _read_json(_CONFIG_PATH)
+
+def short_local_time(ts) -> str:
+    """'2026-11-29 18:17:05' as SQLite stores it (UTC, CURRENT_TIMESTAMP)
+    -> '29-Nov 12:17' in local time, the same day-month style as the Date
+    column (Bill, 2026-11-29: the Drafts "Saved" column showed the raw UTC
+    timestamp, which didn't fit and was hours off). Anything unparsable
+    comes back as it was, cut to 16 characters."""
+    raw = str(ts or "")
+    try:
+        utc = datetime.strptime(raw[:19], "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return raw[:16]
+    from datetime import timezone
+    return utc.replace(tzinfo=timezone.utc).astimezone().strftime("%d-%b %H:%M")
+
 
 def entry_page_limit(cfg: dict, entry: dict) -> int:
     """The OP page limit for one BBS List entry (0.16, Bill 2026-11-29).
@@ -290,6 +305,38 @@ def _fit_to_screen(widget, w: int, h: int):
         return w, h
     a = screen.availableGeometry()
     return min(w, a.width()), min(h, a.height())
+
+
+class _NoteLabel(QLabel):
+    """A word-wrapped note that is exactly as tall as its text at the
+    width it actually gets. In a QFormLayout a plain wrapped QLabel is
+    sized for a narrow guess and comes out about twice too tall, which
+    left big blank gaps on Settings > App (2026-11-29). Re-measured on
+    every resize, so a narrower window never clips the text."""
+
+    def __init__(self, text="", parent=None):
+        super().__init__(text, parent)
+        self.setWordWrap(True)
+        self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+
+    def hasHeightForWidth(self):
+        # The layout must use the height set in resizeEvent, not run its
+        # own height-for-width guess (which reserves the tall row again).
+        return False
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        # Measure the text itself: QLabel.heightForWidth() over-estimates
+        # rich text on some desktops (126 px for 84 px of text on Bill's
+        # KDE, 2026-11-29), and the text then floats in the middle.
+        doc = QTextDocument()
+        doc.setDocumentMargin(0)
+        doc.setDefaultFont(self.font())
+        doc.setHtml(self.text())
+        doc.setTextWidth(max(1, self.width()))
+        h = int(doc.size().height()) + 1
+        if h > 1 and self.height() != h:
+            self.setFixedHeight(h)
 
 
 class _RememberSize:
@@ -2555,10 +2602,15 @@ class MailView(QWidget):
             size_str = str(len((rd.get("body") or "").encode("utf-8")))
             for c, v in enumerate(
                     [rd["to_call"] or "", rd["subject"] or "",
-                     (rd["created_at"] or "")[:16], size_str], start=1):
+                     short_local_time(rd["created_at"]), size_str], start=1):
                 it = QTableWidgetItem(v)
                 it.setData(Qt.ItemDataRole.UserRole, rd["id"])
                 self.msg_table.setItem(r, c, it)
+        # "29-Nov 12:33" needs more room than the Inbox's "29-Nov": widen
+        # the column so it stays on one line (never narrows a wider one).
+        need = self.msg_table.fontMetrics().horizontalAdvance("29-Nov 12:33") + 14
+        if self.msg_table.columnWidth(3) < need:
+            self.msg_table.setColumnWidth(3, need)
         self.msg_table.resizeRowsToContents()
 
     def _fill_bulletins(self, rows, folder: str = ""):
@@ -2602,11 +2654,11 @@ class MailView(QWidget):
         if folder == "drafts":
             h = (f"<b>Draft to:</b> {e(rd.get('to_call') or '(none)')} &nbsp;"
                  f"<b>Subject:</b> {e(rd.get('subject') or '(none)')} &nbsp;"
-                 f"<b>Saved:</b> {e(str(rd.get('created_at',''))[:16])}")
+                 f"<b>Saved:</b> {e(short_local_time(rd.get('created_at')))}")
         elif folder == "outbox":
             h = (f"<b>To:</b> {e(rd.get('to_call',''))} &nbsp;"
                  f"<b>Subject:</b> {e(rd.get('subject') or '(none)')} &nbsp;"
-                 f"<b>Queued:</b> {e(str(rd.get('created_at',''))[:16])}")
+                 f"<b>Queued:</b> {e(short_local_time(rd.get('created_at')))}")
         elif folder == "sent":
             h = (f"<b>To:</b> {e(rd.get('to_call',''))} &nbsp;"
                  f"<b>Subject:</b> {e(rd.get('subject') or '(none)')} &nbsp;"
@@ -4392,9 +4444,14 @@ class SettingsDialog(_RememberSize, QDialog):
 
     def _build_app_tab(self) -> QWidget:
         w = QWidget()
-        form = QFormLayout(w)
+        # The form sits at the top with the spare height BELOW it. Laid
+        # straight onto the tab, QFormLayout handed that height to the
+        # word-wrapped note rows, which opened big blank gaps (2026-11-29).
+        outer = QVBoxLayout(w)
+        outer.setContentsMargins(18, 18, 18, 18)
+        form = QFormLayout()
+        outer.addLayout(form)
         form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
-        form.setContentsMargins(18, 18, 18, 18)
         form.setVerticalSpacing(12)
 
         a = self._cfg.get("app", {})
@@ -4448,7 +4505,7 @@ class SettingsDialog(_RememberSize, QDialog):
         self.spin_page_limit = QSpinBox()
         self.spin_page_limit.setRange(0, 255)
         self.spin_page_limit.setValue(int(a.get("page_limit", 20)))
-        self.spin_page_limit.setFixedWidth(70)
+        self.spin_page_limit.setFixedWidth(100)   # room for "255 lines"
         self.spin_page_limit.setSuffix(" lines")
         self.spin_page_limit.setToolTip(
             "The page limit a NEW BBS List entry starts with. Each BBS\n"
@@ -4496,27 +4553,26 @@ class SettingsDialog(_RememberSize, QDialog):
         form.addRow("Data directory:", self.e_data_dir)
         form.addRow("Default page limit (OP):", page_row)
 
-        page_note = QLabel(
-            "<i>How many lines the BBS sends before it pauses. QtC sends "
-            "<b>OP 20</b> on your first connect to each BBS and refreshes it "
-            "every 30 days.<br>"
-            "Keeping this low is good RF manners — it stops a month of daily "
-            "bulletins from arriving as one long listing that ties up the "
-            "frequency for everyone else. QtC reads past the pause "
-            "automatically when it needs to.<br>"
-            "<b>Default 20.</b> 0 turns BBS paging off entirely and the BBS "
-            "sends everything in one go. Change only if you are sure of the "
-            "result.</i>")
+        page_note = _NoteLabel(
+            "<i>How many lines a BBS sends before it pauses (the BBS's "
+            "<b>OP</b> command). <b>Each BBS has its own</b> — set it in "
+            "BBS List → Edit. This is only the value a <b>new</b> BBS entry "
+            "starts with; changing it here does not change the BBSes "
+            "already in your list. Telnet BBSes never page.<br>"
+            "Keeping it low on slow HF is good RF manners — a month of daily "
+            "bulletins doesn't arrive as one long listing that ties up the "
+            "frequency. QtC reads past the pause automatically.<br>"
+            "<b>Default 20.</b> 0 turns BBS paging off.</i>")
         page_note.setStyleSheet(f"color: {self._note_color}; font-size:11px;")
         page_note.setWordWrap(True)
         form.addRow("", page_note)
 
-        note = QLabel(
+        note = _NoteLabel(
             "<i>Data directory stores the local SQLite database.<br>"
             "Changing it takes effect on next launch.</i>")
         note.setStyleSheet(f"color: {self._note_color}; font-size:11px;")
         note.setWordWrap(True)
-        form.addRow("", note)
+        form.insertRow(5, "", note)   # right under "Data directory:"
 
         # Where Telnet passwords are kept (2026-11-23). Off by default:
         # config.json, readable only by this account. On: the system
@@ -4525,7 +4581,7 @@ class SettingsDialog(_RememberSize, QDialog):
         self.chk_keyring = QCheckBox("Store Telnet passwords in the system keyring")
         self.chk_keyring.setChecked(bool(a.get("use_keyring", False)) and kr_ok)
         self.chk_keyring.setEnabled(kr_ok or bool(a.get("use_keyring", False)))
-        kr_note = QLabel(
+        kr_note = _NoteLabel(
             "Off: kept in QtC's settings file, readable only by your account. "
             "On: Windows Credential Manager or your desktop's keyring."
             if kr_ok else
@@ -4537,6 +4593,7 @@ class SettingsDialog(_RememberSize, QDialog):
         form.addRow("Passwords:", self.chk_keyring)
         form.addRow("", kr_note)
 
+        outer.addStretch(1)
         return w
 
     # ── Accept: write edited values back into _cfg ─────────────────
@@ -4776,7 +4833,7 @@ class _BBSEntryDialog(_RememberSize, QDialog):
         self.spin_page_limit.setRange(0, 255)
         self.spin_page_limit.setValue(
             entry_page_limit({"app": {"page_limit": default_page_limit}}, e))
-        self.spin_page_limit.setFixedWidth(70)
+        self.spin_page_limit.setFixedWidth(100)   # room for "255 lines"
         self.spin_page_limit.setSuffix(" lines")
         self.spin_page_limit.setSpecialValueText("off")
         self._default_page_limit = default_page_limit

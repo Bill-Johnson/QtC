@@ -201,6 +201,11 @@ Installation
 
 Raspberry Pi 4 / 5 (Raspberry Pi OS Bookworm)
 
+  Use the 64-bit Raspberry Pi OS. On 32-bit Raspberry Pi OS, PyQt6 is
+  only available as the older apt package (6.4), and QtC 0.16 has not
+  been tested on it. "dpkg --print-architecture" prints arm64 on 64-bit
+  and armhf on 32-bit ("uname -m" alone can say aarch64 on either).
+
   sudo apt install python3-pyqt6 python3-pyserial python3-keyring
   tar -xzf QtC-<version>-beta.tar.gz
   cd QtC-<version>-beta
@@ -240,7 +245,7 @@ without -p, or pasted into a new file in an editor. Restore it with:
   chmod +x install.sh uninstall.sh
   ./install.sh
 
-The installer verifies the five Python source files, regenerates the splash
+The installer checks the six Python source files, regenerates the splash
 image with make_splash.py, installs dependencies, and places a qtc launcher
 in ~/.local/bin/. Config and messages are preserved on reinstall.
 
@@ -313,9 +318,9 @@ keeping sessions short and efficient over slow RF links.
 
 VARA Setup
 
-- VARA HF must be running on the same machine as QtC
-- VARA command port: 8300 (default)
-- VARA data port: 8301 (default)
+- VARA can run on the same computer as QtC or on another one: each VARA
+  BBS entry has its own Host and Command port (default 127.0.0.1 and
+  8300; the data port is the command port + 1, 8301)
 - Set your callsign in VARA to match the callsign in QtC Settings
 - Set VARA's PTT setting to None — QtC keys the radio via RTS/DTR directly,
   or over CAT (see below)

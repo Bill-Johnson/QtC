@@ -254,6 +254,16 @@ s._lc_refresh = {"on_fail": None}
 o = run(s)
 check("second press while running: refused", o["fail"] and "already" in o["fail"][0], o)
 
+# ── D. Drafts / Outbox time column (2026-11-29) ─────────────────────
+print("D. short local time")
+from datetime import datetime, timezone
+utc = datetime(2026, 11, 29, 18, 17, 5, tzinfo=timezone.utc)
+want = utc.astimezone().strftime("%d-%b %H:%M")
+check("UTC stamp shown as local '29-Nov HH:MM'",
+      mw.short_local_time("2026-11-29 18:17:05") == want, mw.short_local_time("2026-11-29 18:17:05"))
+check("empty stays empty", mw.short_local_time(None) == "" and mw.short_local_time("") == "")
+check("unparsable kept (cut to 16)", mw.short_local_time("not a timestamp at all") == "not a timestamp ")
+
 print()
 print("FAILURES:", fails if fails else "none")
 sys.exit(1 if fails else 0)

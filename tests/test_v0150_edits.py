@@ -465,6 +465,12 @@ class FakeTable:
     def insertRow(self, r): self.n += 1
     def setItem(self, r, c, item): self.cells[(r, c)] = item
     def resizeRowsToContents(self): pass
+    # _fill_outbox widens the time column for "29-Nov 12:33" (2026-11-29)
+    widths = {}
+    def fontMetrics(self):
+        return types.SimpleNamespace(horizontalAdvance=lambda t: 8 * len(t))
+    def columnWidth(self, c): return self.widths.get(c, 72)
+    def setColumnWidth(self, c, w): self.widths[c] = w
 
 mv = types.SimpleNamespace(msg_table=FakeTable())
 mw.MailView._fill_outbox(mv, rows)
@@ -472,6 +478,8 @@ check("Outbox header ends in Size",
       mv.msg_table.headers[-1] == "Size", str(mv.msg_table.headers))
 check("Outbox header has no Status",
       "Status" not in mv.msg_table.headers, str(mv.msg_table.headers))
+check("Outbox time column widened for '29-Nov 12:33'",
+      mv.msg_table.columnWidth(3) >= 8 * len("29-Nov 12:33"), mv.msg_table.widths)
 check("Outbox size is the body's bytes",
       mv.msg_table.cells[(0, 4)].text() == str(expected),
       mv.msg_table.cells[(0, 4)].text())

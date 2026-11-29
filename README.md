@@ -133,59 +133,51 @@ with your OS, the modem and its version, what you did, and the Debug view text
 
 ## Screenshots
 
-### New on `dev` — experimental modems
+*Screenshots use made-up mail and callsigns.*
 
-![New modems in the BBS entry dialog](screenshots/dev_1_New_Modems.png)
-*Settings → BBS List → Edit — Data2G, Mercury and VardeFM are drop-down choices in the Transport list, right beside VARA, Telnet and packet*
+![Inbox](screenshots/1_Inbox_v0.16.png)
+*Three-pane inbox — folder tree (Inbox, Drafts, Outbox, Sent, Notifications, Bulletins), message list and preview; the toolbar carries the BBS, Mode, Abort and the View dropdown*
 
-![Mail and bulletins brought in over Mercury and Data2G](screenshots/dev_2_Mail_and_Bulletins.png)
-*Mail view after sessions over Mercury and Data2G — new personal mail in the Inbox and new SITREP bulletins, downloaded automatically (test mailbox, fake callsigns)*
+![Bulletin folders](screenshots/2_Bulletins_v0.16.png)
+*Bulletins — one folder per category you subscribe to; the header shows the category and its distribution (SITREP@USA)*
 
-![Mercury session in the Terminal view](screenshots/dev_3_Mercury_Terminal.png)
-*Terminal view during a Mercury session at BW500 — the BBS listing and message 405 in, while QtC fetches the next (2 of 3)*
+![Drafts](screenshots/3_Drafts_v0.16.png)
+*Drafts — messages you closed with Save Draft; Open Draft finishes one and sends it to the Outbox*
 
-![Data2G session in the Terminal view](screenshots/dev_4_Data2G_Terminal.png)
-*Terminal view of a Data2G session at BW500 — the same mail run, noticeably faster*
+![Compose a bulletin](screenshots/4_Compose_Bulletin_v0.16.png)
+*Compose — a bulletin to SITREP with USA in the @ field goes out as `sb SITREP@USA`*
 
-![Mercury's log during a QtC session](screenshots/dev_5_Mercury_Log.png)
-*Mercury's own log as QtC drives it — BW500, MYCALL and CONNECT received, connected, then the transmit turns of the session*
-
-![Data2G's window during a session](screenshots/dev_6_Data2G_Modem.png)
-*Data2G's window — each burst's mode and SNR as the link moves between QPSK, 16-QAM and 64-QAM*
-
-![CAT PTT modes in Settings](screenshots/dev_7_CAT_PTT.png)
-*Settings → PTT — the new **CAT via flrig** and **CAT via Hamlib rigctld** modes, beside None and COM Port (RTS / DTR)*
-
-### The rest of QtC (0.15.0 release screenshots)
-
-![Inbox](screenshots/1_Inbox_v0.15.png)
-*Three-pane inbox — folder tree, message list, and preview pane; the toolbar carries the BBS, Mode, Abort and the View dropdown*
-
-![Bulletin folders](screenshots/2_Bulletin_Folders_v0.15.png)
-*Bulletins — categorized folder tree (BDN, EWN, SITREP …) with size-aware preview*
-
-![Compose Message](screenshots/3_Compose_Message_v0.15.png)
-*Compose — personal (P) and bulletin (B) types, address-book auto-fill, HA Home-BBS field*
-
-![Address Book](screenshots/4_Address_Book_v0.15.png)
+![Address Book](screenshots/5_Address_Book_v0.16.png)
 *Address Book — hierarchical-address aware contacts, auto-fills in Compose*
 
-![BBS List](screenshots/5_BBS_List_v0.15.png)
-*Settings → BBS List — VARA HF, VARA FM, Telnet, Direwolf and (Qt)SoundModem entries, grouped by type*
+![BBS List](screenshots/6_BBS_List_v0.16.png)
+*Settings → BBS List — VARA HF, VARA FM, Telnet, Direwolf, (Qt)SoundModem, Data2G and Mercury entries*
 
-![Bulletin subscriptions](screenshots/6_Bulletin_Subs_v0.15.png)
-*Settings → Bulletins — the live category list from your Home BBS, with counts; tick the ones you want*
+![BBS entry](screenshots/7_BBS_Entry_v0.16.png)
+*BBS List → Edit — each entry has its own modem Host / Command port and its own page limit (OP)*
 
-![Mail-Call !!!](screenshots/7_Mail-Call_v0.15.png)
-*Mail-Call !!! — scheduled unattended Home-BBS sessions (once daily, twice daily, every N hours, or custom times)*
+![Bulletin subscriptions](screenshots/8_Bulletin_Subs_v0.16.png)
+*Settings → Bulletins — the category list from your Home BBS with counts; tick the ones you want, or Refresh now*
 
-![YAPP file download](screenshots/8_YAPP_Download_v0.15.png)
+![CAT PTT](screenshots/9_PTT_CAT_v0.16.png)
+*Settings → PTT — CAT via flrig (or Hamlib rigctld), beside None and COM port RTS / DTR*
+
+![Mail-Call !!!](screenshots/10_Mail-Call_v0.16.png)
+*Mail-Call !!! — scheduled Home-BBS sessions (once, twice or three times daily, every N hours, or custom times)*
+
+![App settings](screenshots/11_App_Settings_v0.16.png)
+*Settings → App — font, character set (UTF-8, CP437, CP850), default page limit and the optional password keyring*
+
+![YAPP file download](screenshots/12_YAPP_Download.png)
 *YAPP file download over AX.25 packet through Direwolf — pull files from the BBS files area, per the WA7MBL protocol*
 
-![Character set](screenshots/Char_Sets.png)
-*Settings → App — pick the text codec (UTF-8, CP437, or CP850) so DOS box-drawing bulletins render correctly*
+![Mercury session in the Terminal view](screenshots/13_Mercury_Terminal.png)
+*Terminal view during a Mercury session at BW500 — the BBS listing and a message coming in*
 
-![Keyboard shortcuts](screenshots/Keyboard_Short_Cuts.png)
+![Data2G's window during a session](screenshots/14_Data2G_Modem.png)
+*Data2G's window during a QtC session — each burst's mode and SNR as the link moves between QPSK, 16-QAM and 64-QAM*
+
+![Keyboard shortcuts](screenshots/15_Keyboard_Shortcuts.png)
 *Help → Keyboard Shortcuts (F1) — drive QtC entirely from the keyboard*
 
 ---
@@ -251,6 +243,7 @@ with your OS, the modem and its version, what you did, and the Debug view text
 - **Terminal view** — clean dumb terminal for manual BBS commands, with a YAPP file-download button and quick buttons for the common commands. Enter on an empty line sends a bare carriage return, which is how you answer the BBS's page prompt when a listing stops at the OP limit
 - **Debug view** — verbose session log with a *Save Log…* export for capturing RF transfer traces. The log is only written when you save it, so save before you close QtC
 - **Dark mode** — full Fusion dark palette, toggled in Settings → App
+- **One copy at a time** — starting QtC while it is already running says so and closes
 - **Remembers your window sizes** *(new on `dev`)* — the main window, the Mail view dividers, the From / Date / Size column widths (now draggable) and each dialog open the way you last left them. Kept in `window_state.json` beside `config.json`
 - Adjustable message font with live preview
 - Splash screen during launch
@@ -279,6 +272,11 @@ with your OS, the modem and its version, what you did, and the Debug view text
 > On the `dev` branch? Use [Get the dev branch](#get-the-dev-branch-run-from-a-git-clone) above instead — these steps install the release tarball / exe.
 
 ### Raspberry Pi 4 / 5 (Raspberry Pi OS Bookworm)
+
+> **Use the 64-bit Raspberry Pi OS.** On 32-bit Raspberry Pi OS, PyQt6 is only available as
+> the older apt package (6.4), and QtC 0.16 has not been tested on it. Not sure which you
+> have? `dpkg --print-architecture` prints `arm64` on 64-bit and `armhf` on 32-bit
+> (`uname -m` alone can say `aarch64` on either).
 
 ```bash
 sudo apt install python3-pyqt6 python3-pyserial python3-keyring
@@ -319,7 +317,7 @@ chmod +x install.sh uninstall.sh
 ./install.sh
 ```
 
-The installer verifies the five Python source files, regenerates the splash image with `make_splash.py`, installs dependencies, and places a `qtc` launcher in `~/.local/bin/`. Config and messages are preserved on reinstall.
+The installer checks the six Python source files, regenerates the splash image with `make_splash.py`, installs dependencies, and places a `qtc` launcher in `~/.local/bin/`. Config and messages are preserved on reinstall.
 
 To run manually without installing:
 ```bash
@@ -387,9 +385,7 @@ On your first connection QtC will ask whether to download all personal messages 
 
 ## VARA Setup
 
-- VARA HF must be running on the **same machine** as QtC
-- VARA command port: **8300** (default)
-- VARA data port: **8301** (default)
+- VARA can run on the same computer as QtC or on another one: each VARA BBS entry has its own **Host** and **Command port** (default `127.0.0.1` and **8300**; the data port is the command port + 1, **8301**)
 - Set your callsign in VARA to match the callsign in QtC Settings
 - Set VARA's PTT setting to **None** — QtC keys the radio via RTS/DTR directly, or over CAT (see below)
 
