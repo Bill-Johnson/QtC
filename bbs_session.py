@@ -1834,7 +1834,16 @@ class BBSSession:
             if at_bbs:
                 cmd += f" @ {at_bbs.upper()}"
         else:
-            cmd = f"sb {to_call}"
+            # Bulletins go to CATEGORY@DISTRIBUTION with no spaces — LinBPQ
+            # parsed `sb SITREP@USA` correctly on air (msg 879, 2026-10-10).
+            # The distribution can be typed in the To field (SITREP@USA,
+            # SITREP @ USA) or in the @ field (To SITREP, @ USA). The old
+            # code sent a bare `sb {to_call}` and dropped the @ field.
+            topic = re.sub(r"\s*@\s*", "@", to_call)
+            dist  = at_bbs.lstrip("@").strip().upper()
+            if "@" not in topic and dist:
+                topic = f"{topic}@{dist}"
+            cmd = f"sb {topic}"
 
         # 1. Send the SP/SB command.
         self._send(cmd)

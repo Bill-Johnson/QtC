@@ -159,6 +159,38 @@ def load_config():
                 f"The damaged file was kept as:\n{kept}")
             return _read_json(_CONFIG_PATH)
 
+def entry_page_limit(cfg: dict, entry: dict) -> int:
+    """The OP page limit for one BBS List entry (0.16, Bill 2026-11-29).
+    Each entry has its own, so a fast Telnet / VARA FM BBS isn't hobbled
+    by a slow 300 baud one. An entry from before 0.16 (or a toolbar
+    connect that isn't in the list) uses Settings → App's default.
+    Telnet is always 0: the link is fast, so paging only costs keystrokes."""
+    if (entry or {}).get("transport") == "telnet":
+        return 0   # Telnet: always no paging (Bill, 2026-11-29)
+    v = (entry or {}).get("page_limit")
+    if isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 255:
+        return v
+    try:
+        return int((cfg.get("app", {}) or {}).get("page_limit", 20))
+    except (TypeError, ValueError):
+        return 20
+
+
+def migrate_page_limits(cfg: dict) -> int:
+    """0.16 upgrade, once: give every BBS List entry the page limit it was
+    already using (the old global value), so nothing changes on upgrade and
+    later edits of the default only affect new entries. Returns how many
+    entries were filled in."""
+    n = 0
+    default = entry_page_limit(cfg, {})
+    for e in cfg.get("bbs_list", []) or []:
+        if isinstance(e, dict) and "page_limit" not in e:
+            e["page_limit"] = entry_page_limit(cfg, e) if \
+                e.get("transport") == "telnet" else default
+            n += 1
+    return n
+
+
 def _write_default_config():
     """Write a valid default config.json — used on first run or if file is corrupt."""
     default = {
@@ -322,6 +354,9 @@ class SessionWorker(QThread):
         self.db        = db
         self.session   = None
         self._task     = None
+        # Set from the GUI thread by Cancel on Bulletins → Refresh now;
+        # read by _run_connect_lc between the login and the LC.
+        self.lc_cancel = False
         import queue as _queue
         import threading as _threading
         self._queue    = _queue.Queue()
@@ -410,6 +445,10 @@ class SessionWorker(QThread):
         """messages_by_cat = {category: [BBSMessage, ...]}"""
         self._submit(("download_bulletins", messages_by_cat))
 
+    def do_connect_lc(self):
+        """Bulletins → Refresh now with no session up: log in, LC, hang up."""
+        self._submit(("connect_lc",))
+
     def do_list_categories(self, open_dialog: bool = False):
         """Run LC on the active session, persist known_categories +
         last_lc_at, and drop one inbox notification per newly-appeared
@@ -439,9 +478,11 @@ class SessionWorker(QThread):
                 # A Terminal / Debug connect never ran the login that finds
                 # the BBS prompt — pick it up before a button's step runs.
                 if (self.session and t[0] not in
-                        ("connect_check", "disconnect", "terminal_send")):
+                        ("connect_check", "connect_lc", "disconnect",
+                         "terminal_send")):
                     self.session.learn_prompt()
                 if   t[0] == "connect_check": self._run_connect_and_check(*t[1:])
+                elif t[0] == "connect_lc":    self._run_connect_lc()
                 elif t[0] == "download":      self._run_download(t[1])
                 elif t[0] == "disconnect":    self._run_disconnect()
                 elif t[0] == "mail_check":    self._run_mail_check(t[1])
@@ -595,7 +636,15 @@ class SessionWorker(QThread):
         delta, never by "every connect".
         """
         import datetime as _dt
-        want = int(self.config.get("app", {}).get("page_limit", 20))
+        want = entry_page_limit(self.config, self.bbs_entry)
+        # The BBS keeps OP in the record of the user who logged in. Over
+        # Telnet that is the Telnet username (which can differ from the
+        # callsign), so it gets its own record here — otherwise a Telnet
+        # entry at OP 0 and an RF entry at OP 20 for the same BBS would
+        # keep "changing" each other's value and re-send OP every time.
+        t_user = (self.bbs_entry.get("telnet_user") or "").strip().upper()
+        if self.bbs_entry.get("transport") == "telnet" and t_user:
+            mycall_bbs = f"{t_user}@{mycall_bbs.split('@', 1)[-1]}"
         store = self.config.setdefault("bbs_paging", {})
         rec   = store.get(mycall_bbs) or {}
 
@@ -625,8 +674,8 @@ class SessionWorker(QThread):
             # not trying again for OP_REFRESH_DAYS, and the user has not
             # had a chance to correct the setting yet.
             self.sig_log.emit(
-                f"[SYS] BBS refused OP {want} — the page limit in "
-                f"Settings → App is below what this BBS accepts "
+                f"[SYS] BBS refused OP {want} — this BBS entry's page "
+                f"limit (BBS List → Edit) is below what this BBS accepts "
                 f"(LinBPQ wants {BBSSession.PAGE_MIN} or more, or 0 for "
                 f"no paging). Nothing recorded; QtC will try again.")
             return
@@ -674,6 +723,31 @@ class SessionWorker(QThread):
         self.sig_log.emit(
             "[SYS] Terminal connect — from here nothing is sent or read "
             "until you type it")
+
+    def _run_connect_lc(self):
+        """Bulletins → Refresh now when nothing is connected (Bill,
+        2026-11-29): connect to the Home BBS, log in, send LC, hang up.
+        Nothing else goes on the air — no OP, no LM, no bulletin sweep, no
+        outbox — so the user gets the category list for the cost of one
+        command. sig_ll_ready never fires, which is what keeps the GUI's
+        mail autopilot out of it. Registration questions on a first visit
+        are answered by connect_and_login exactly as on a normal connect."""
+        self.session = self._make_session()
+        if not self.session.connect_and_login():
+            self.sig_error.emit("Login failed — check callsign and BBS address.")
+            return
+        self.sig_connected.emit()
+        if self.session.new_user:
+            self.sig_log.emit("[SYS] New user registration completed.")
+        try:
+            if self.lc_cancel:
+                self.sig_log.emit("[SYS] Category refresh cancelled — hanging up")
+            else:
+                self.sig_log.emit(
+                    "[SYS] Category refresh — sending LC, then hanging up")
+                self._run_list_categories(False)
+        finally:
+            self._run_disconnect()
 
     def _run_connect_and_check(self, login_only: bool = False):
         self.session = self._make_session()
@@ -2974,7 +3048,8 @@ class SettingsDialog(_RememberSize, QDialog):
         self.btn_bbs_del.setEnabled(has)
 
     def _bbs_add(self):
-        dlg = _BBSEntryDialog(parent=self)
+        dlg = _BBSEntryDialog(parent=self,
+                              default_page_limit=self.spin_page_limit.value())
         if dlg.exec() == QDialog.DialogCode.Accepted:
             self._cfg.setdefault("bbs_list", []).append(dlg.get_entry())
             self._reload_bbs_table()
@@ -2984,7 +3059,8 @@ class SettingsDialog(_RememberSize, QDialog):
         if idx < 0:
             return
         entry = self._cfg["bbs_list"][idx]
-        dlg = _BBSEntryDialog(entry=entry, parent=self)
+        dlg = _BBSEntryDialog(entry=entry, parent=self,
+                              default_page_limit=self.spin_page_limit.value())
         if dlg.exec() == QDialog.DialogCode.Accepted:
             self._cfg["bbs_list"][idx] = dlg.get_entry()
             self._reload_bbs_table()
@@ -3275,7 +3351,9 @@ class SettingsDialog(_RememberSize, QDialog):
         note = QLabel(
             "<i>When enabled, QtC fetches the list of available "
             "categories from your Home BBS on first connect and "
-            "refreshes once every 10 days.<br>"
+            "refreshes once every 30 days. <b>Refresh now</b> gets it "
+            "straight away: it connects to your Home BBS, fetches the "
+            "list and hangs up.<br>"
             "Tick the categories below to subscribe.</i>")
         note.setStyleSheet(f"color: {self._note_color}; font-size:11px;")
         note.setWordWrap(True)
@@ -3310,12 +3388,9 @@ class SettingsDialog(_RememberSize, QDialog):
         self.btn_bull_refresh = QPushButton("🔄  Refresh now")
         self.btn_bull_refresh.clicked.connect(
             self._bull_fetch_categories)
-        self.btn_bull_refresh.setEnabled(self._bull_connected_at_open)
-        if not self._bull_connected_at_open:
-            self.btn_bull_refresh.setToolTip(
-                "Connect to your Home BBS first to use this button "
-                "and update the category list instantly.\n"
-                "Telnet users should connect while in Terminal View.")
+        self._bull_refreshing = False
+        self._bull_cancellable = False
+        self._bull_reset_refresh_button()
         ts_row.addWidget(self.btn_bull_refresh)
         outer.addLayout(ts_row)
 
@@ -3399,6 +3474,8 @@ class SettingsDialog(_RememberSize, QDialog):
             worker.sig_categories_ready.connect(self._bull_on_cats_ready)
             self.finished.connect(
                 lambda _: self._bull_disconnect_worker_sig())
+        if p is not None and hasattr(p, "bull_refresh_detach"):
+            self.finished.connect(lambda _: p.bull_refresh_detach())
 
         outer.addStretch()
         return w
@@ -3454,8 +3531,8 @@ class SettingsDialog(_RememberSize, QDialog):
 
         if not rows:
             empty = QListWidgetItem(
-                "(empty — connect to your Home BBS with the master "
-                "checkbox above enabled to populate)")
+                "(empty — press Refresh now to fetch the list "
+                "from your Home BBS)")
             empty.setFlags(Qt.ItemFlag.ItemIsEnabled)  # non-selectable
             self.lst_bull_cats.addItem(empty)
             return
@@ -3487,19 +3564,67 @@ class SettingsDialog(_RememberSize, QDialog):
                 result.append(cat)
         return result
 
+    def _bull_saved_home_bbs(self) -> str:
+        """Home BBS as SAVED (the parent's live config): Refresh now
+        connects with what is saved, not with an unsaved edit in My
+        Station."""
+        p = self.parent()
+        return ((p.config.get("user", {}) if p else {}) or {}).get(
+            "home_bbs", "").strip()
+
+    def _bull_reset_refresh_button(self):
+        self._bull_refreshing  = False
+        self._bull_cancellable = False
+        home = self._bull_saved_home_bbs()
+        self.btn_bull_refresh.setText("🔄  Refresh now")
+        self.btn_bull_refresh.setEnabled(bool(home))
+        self.btn_bull_refresh.setToolTip(
+            f"Connects to your Home BBS ({home}), fetches its category "
+            "list (LC) and hangs up.\nAlready connected to it? Then it "
+            "just fetches the list." if home else
+            "Set your Home BBS in My Station first (and press OK).")
+
     def _bull_fetch_categories(self):
-        """Triggered by the small Refresh now button. Power-user
-        override — runs LC immediately. Auto-update already handles
-        the 10-day cadence; this is the 'I want it updated NOW' path."""
-        worker = self._bull_parent_worker()
-        if worker is None or getattr(worker, "session", None) is None:
-            QMessageBox.warning(
-                self, "Not Connected",
-                "Connect to your Home BBS first, then try again.")
+        """🔄 Refresh now — or Cancel while it is connecting. MainWindow
+        does the work (bull_refresh_categories): LC on the live Home BBS
+        session, or connect → LC → hang up when nothing is connected."""
+        p = self.parent()
+        if p is None or not hasattr(p, "bull_refresh_categories"):
             return
+        if self._bull_refreshing:
+            if self._bull_cancellable:
+                p.bull_refresh_cancel()
+            return
+        self._bull_refreshing = True
         self.btn_bull_refresh.setEnabled(False)
-        self.btn_bull_refresh.setText("Fetching…")
-        worker.do_list_categories(open_dialog=False)
+        self.lbl_bull_last_lc.setText("Starting…")
+        p.bull_refresh_categories(self._bull_refresh_status,
+                                  self._bull_refresh_done,
+                                  self._bull_refresh_failed)
+
+    def _bull_refresh_status(self, text: str, cancellable: bool):
+        self.lbl_bull_last_lc.setText(text)
+        self._bull_cancellable = cancellable
+        if cancellable:
+            self.btn_bull_refresh.setText("✖  Cancel")
+            self.btn_bull_refresh.setEnabled(True)
+        else:
+            self.btn_bull_refresh.setText("Fetching…" if
+                text.startswith("Fetching") else "Please wait…")
+            self.btn_bull_refresh.setEnabled(False)
+
+    def _bull_refresh_done(self, categories):
+        self._bull_on_cats_ready(categories, False)
+
+    def _bull_refresh_failed(self, msg):
+        p = self.parent()
+        live_auto = ((p.config.get("bulletins", {}).get(
+                        "auto_category_update", {}) if p else {}) or {})
+        self.lbl_bull_last_lc.setText(
+            self._bull_format_last_lc(live_auto.get("last_lc_at")))
+        self._bull_reset_refresh_button()
+        if msg:
+            QMessageBox.warning(self, "Category refresh", msg)
 
     def _bull_on_cats_ready(self, categories, _open_dialog):
         """Worker has fetched LC and persisted the cache. Re-render the
@@ -3513,8 +3638,7 @@ class SettingsDialog(_RememberSize, QDialog):
         self._bull_populate_cat_list(new_known, currently_checked)
         self.lbl_bull_last_lc.setText(
             self._bull_format_last_lc(live_auto.get("last_lc_at")))
-        self.btn_bull_refresh.setText("🔄  Refresh now")
-        self.btn_bull_refresh.setEnabled(self._bull_connected_at_open)
+        self._bull_reset_refresh_button()
 
     def _bull_disconnect_worker_sig(self):
         worker = self._bull_parent_worker()
@@ -4327,8 +4451,10 @@ class SettingsDialog(_RememberSize, QDialog):
         self.spin_page_limit.setFixedWidth(70)
         self.spin_page_limit.setSuffix(" lines")
         self.spin_page_limit.setToolTip(
-            "Sent to the BBS as \"OP n\" on your first connect to each BBS,\n"
-            f"then refreshed every 30 days. 0 turns BBS paging off.\n"
+            "The page limit a NEW BBS List entry starts with. Each BBS\n"
+            "has its own (BBS List → Edit → Page limit); changing this\n"
+            "does not change the BBSes already in your list.\n"
+            "Sent to the BBS as \"OP n\". 0 turns BBS paging off.\n"
             f"LinBPQ refuses anything from 1 to "
             f"{BBSSession.PAGE_MIN - 1} — it wants "
             f"{BBSSession.PAGE_MIN} or more.")
@@ -4368,7 +4494,7 @@ class SettingsDialog(_RememberSize, QDialog):
         form.addRow("", self._font_preview)
         form.addRow("Character set:", codec_row)
         form.addRow("Data directory:", self.e_data_dir)
-        form.addRow("Page limit  (OP):", page_row)
+        form.addRow("Default page limit (OP):", page_row)
 
         page_note = QLabel(
             "<i>How many lines the BBS sends before it pauses. QtC sends "
@@ -4614,7 +4740,8 @@ class _BBSEntryDialog(_RememberSize, QDialog):
     ]
     FUTURE = set()
 
-    def __init__(self, entry: dict = None, parent=None):
+    def __init__(self, entry: dict = None, parent=None,
+                 default_page_limit: int = 20):
         super().__init__(parent)
         self.setWindowTitle("Edit BBS Entry" if entry else "Add BBS Entry")
         self.setMinimumWidth(420)
@@ -4643,6 +4770,33 @@ class _BBSEntryDialog(_RememberSize, QDialog):
         self.e_callsign = QLineEdit(e.get("callsign", ""))
         self.e_callsign.setPlaceholderText("e.g. N0CALL-1")
         self.e_notes    = QLineEdit(e.get("notes", ""))
+        # Page limit (OP) for this BBS — 0.16. Same rules as the old
+        # global spinner: 0 = no paging, 1-9 snap up to PAGE_MIN.
+        self.spin_page_limit = QSpinBox()
+        self.spin_page_limit.setRange(0, 255)
+        self.spin_page_limit.setValue(
+            entry_page_limit({"app": {"page_limit": default_page_limit}}, e))
+        self.spin_page_limit.setFixedWidth(70)
+        self.spin_page_limit.setSuffix(" lines")
+        self.spin_page_limit.setSpecialValueText("off")
+        self._default_page_limit = default_page_limit
+        self.spin_page_limit.setToolTip(
+            "How many lines this BBS sends before it pauses and waits\n"
+            "(sent as \"OP n\"). Keep it low on slow links such as 300\n"
+            "baud HF; faster ones such as VARA FM or 1200 baud can use\n"
+            "more, or 0 (off) for no paging.\n"
+            "QtC sends it on the next connect after you change it, then\n"
+            "every 30 days. LinBPQ wants "
+            f"{BBSSession.PAGE_MIN} or more (or 0).")
+        self._page_limit_tip = self.spin_page_limit.toolTip()
+        self._rf_page_limit = (default_page_limit
+                               if e.get("transport") == "telnet"
+                               else self.spin_page_limit.value())
+        if e.get("transport") == "telnet":
+            self.spin_page_limit.setEnabled(False)   # see _on_transport_changed
+        self.spin_page_limit.valueChanged.connect(
+            lambda v: self.spin_page_limit.setValue(BBSSession.PAGE_MIN)
+            if 0 < v < BBSSession.PAGE_MIN else None)
 
         form.addRow("Name:",      self.e_name)
         form.addRow("Callsign:",  self.e_callsign)
@@ -4832,6 +4986,10 @@ class _BBSEntryDialog(_RememberSize, QDialog):
         notes_form = QFormLayout()
         notes_form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
         notes_form.setContentsMargins(12, 0, 12, 4)
+        _pl_row = QHBoxLayout()
+        _pl_row.addWidget(self.spin_page_limit)
+        _pl_row.addStretch()
+        notes_form.addRow("Page limit (OP):", _pl_row)
         notes_form.addRow("Notes:", self.e_notes)
         layout.addLayout(notes_form)
 
@@ -4872,6 +5030,21 @@ class _BBSEntryDialog(_RememberSize, QDialog):
         is_future  = key in self.FUTURE
         is_agw     = key in AGW_MODEMS and not is_future
 
+        # Telnet is always OP 0 (no paging); remember the RF value so
+        # flipping the transport back and forth doesn't lose it.
+        if is_telnet:
+            if self.spin_page_limit.isEnabled():
+                self._rf_page_limit = self.spin_page_limit.value()
+            self.spin_page_limit.setValue(0)
+            self.spin_page_limit.setEnabled(False)
+            self.spin_page_limit.setToolTip(
+                "Telnet BBSes always use no paging (OP 0): the link is "
+                "fast, so pauses only cost you keystrokes.")
+        elif not self.spin_page_limit.isEnabled():
+            self.spin_page_limit.setEnabled(True)
+            self.spin_page_limit.setValue(getattr(self, "_rf_page_limit",
+                                                  self._default_page_limit))
+            self.spin_page_limit.setToolTip(self._page_limit_tip)
         self.vara_group.setVisible(is_vara)
         self.telnet_group.setVisible(is_telnet)
         self.agw_group.setVisible(is_agw)
@@ -4983,6 +5156,7 @@ class _BBSEntryDialog(_RememberSize, QDialog):
                               and self.e_vara_port.text().strip().isdigit()
                               else None),
             "notes":       self.e_notes.text().strip(),
+            "page_limit":  self.spin_page_limit.value(),
         }
         if key == "telnet" and self.e_bbs_user.text().strip():
             out["telnet_user"] = self.e_bbs_user.text().strip()
@@ -5209,11 +5383,17 @@ class MainWindow(QMainWindow):
         # 0.16: the old My Station Telnet login moves into the Telnet BBS
         # entries, once (credentials.migrate_station_login).
         _moved, _mprobs = credentials.migrate_station_login(self.config)
-        if _moved:
+        # 0.16: each BBS entry gets its own page limit (OP), starting from
+        # the global value it was already using.
+        _pl = migrate_page_limits(self.config)
+        if _moved or _pl:
             save_config(self.config)
         self._login_migration_msgs = (
             (["Telnet login moved from My Station into your Telnet BBS "
-              "entries"] if _moved else []) + list(_mprobs))
+              "entries"] if _moved else []) +
+            ([f"Page limit (OP) copied into {_pl} BBS List "
+              f"entr{'y' if _pl == 1 else 'ies'}"] if _pl else []) +
+            list(_mprobs))
         if self._login_migration_msgs:
             QTimer.singleShot(0, lambda: [
                 self.debug_view.append(f"[SYS] {m}\n", "#888888")
@@ -5287,6 +5467,9 @@ class MainWindow(QMainWindow):
         self._last_disconnect_time = 0.0   # used to add extra VARA reset delay
         self._last_link_bps   = 0          # last seen VARA link speed for estimates
         self._post_lc_action  = None   # callable to run after sig_categories_ready
+        # Settings → Bulletins → Refresh now (see bull_refresh_categories)
+        self._lc_refresh      = None   # dict of dialog callbacks while one runs
+        self._lc_only_pending = False  # next _on_connect is LC-only
                                        # (used to chain LC → bulletin check in the
                                        # connect flow; cleared as it fires)
         self._update_folder_counts()   # populate badges on startup
@@ -5941,7 +6124,8 @@ class MainWindow(QMainWindow):
             "vara_host":   active.get("vara_host", "") if mode_str in VARA_BY_NAME else "",
             "vara_cmd_port": active.get("vara_cmd_port") if mode_str in VARA_BY_NAME else None,
             "telnet_port": int(port_str) if port_str.isdigit() else 8010,
-            "notes":       ""
+            "notes":       "",
+            "page_limit":  entry_page_limit(self.config, {}),
         }
         self.config.setdefault("bbs_list", []).append(new_entry)
         save_config(self.config)
@@ -6085,7 +6269,8 @@ class MainWindow(QMainWindow):
             return
         # Mail view and Mail-Call log in by themselves, so they need a saved
         # login. Terminal / Debug view can go without: you type it there.
-        if (transport == "telnet" and not self._hands_on_view()
+        if (transport == "telnet"
+                and (self._lc_only_pending or not self._hands_on_view())
                 and credentials.login_source(self.config, entry) == "none"):
             where = f"{entry['host']}:{entry['telnet_port']}"
             if self._mc_active_entry is not None:
@@ -6168,6 +6353,17 @@ class MainWindow(QMainWindow):
         # Remember this BBS so it pre-selects on next launch
         self.config.setdefault("app", {})["last_bbs_index"] = self.bbs_combo.currentIndex()
         save_config(self.config)
+
+        if self._lc_only_pending:
+            # Bulletins → Refresh now: log in, LC, hang up — whatever view
+            # is showing. The worker never asks for the mail run.
+            self._lc_only_pending    = False
+            self._login_only_connect = False
+            self.debug_view.append(
+                "[SYS] Connect from Settings → Bulletins → Refresh now — "
+                "category list (LC) only, then hang up\n", "#8888ff")
+            self.worker.do_connect_lc()
+            return
 
         # Connecting from Terminal / Debug view is a dumb terminal. Decided
         # here, at Connect — switching views afterwards doesn't change it.
@@ -6480,6 +6676,11 @@ class MainWindow(QMainWindow):
         # claims another slot.
         self._mc_owned_at_disconnect = self._mc_session_owned
         self._mc_session_owned = False
+        if self._lc_refresh is not None:
+            r, self._lc_refresh = self._lc_refresh, None
+            self._lc_cb(r, "on_fail",
+                        None if r.get("cancelled") else
+                        "The link closed before the category list arrived.")
         # Reclaim the VaraControl socket for pre-session BW commands
         self._vara_ctrl.reclaim()
 
@@ -6659,7 +6860,11 @@ class MainWindow(QMainWindow):
         # the budget/deadline is exhausted. The 8-sec VARA recovery still
         # runs; by the time the retry fires (~3 min later) btn_connect is
         # long since re-enabled.
-        if self._mc_active_entry is not None:
+        if self._lc_refresh is not None:
+            # The Bulletins tab shows it; a second box behind it would be noise.
+            r, self._lc_refresh = self._lc_refresh, None
+            self._lc_cb(r, "on_fail", msg)
+        elif self._mc_active_entry is not None:
             self._mc_handle_connect_failure(msg)
         elif self._mc_link_dropped():
             # Mail-Call had connected and the link went mid-session —
@@ -6885,6 +7090,119 @@ class MainWindow(QMainWindow):
 
     LC_REFRESH_DAYS = 30
 
+    # ── Settings → Bulletins → Refresh now ─────────────────────────────
+    # Bill, 2026-11-29: the button used to work only while already
+    # connected, and the hint sent Telnet users off to Terminal view
+    # first. Now it does the whole job: connect to the Home BBS, LC, hang
+    # up. Already connected to the Home BBS -> just LC, and stay connected.
+
+    def _home_bbs_entry_index(self) -> int:
+        """BBS List index for the Home BBS (matched on base callsign, the
+        same rule as _is_home_bbs). The toolbar's current entry wins when
+        it is the Home BBS, so a user with Home on both VARA FM and Telnet
+        gets the one they last used. -1 = none."""
+        home = self.config.get("user", {}).get("home_bbs", "").upper().strip()
+        if not home:
+            return -1
+        want = home.split(".")[0].split("-")[0]
+
+        def base(i):
+            e = self.bbs_combo.itemData(i) or {}
+            return (e.get("callsign", "").upper()
+                    .split(".")[0].split("-")[0])
+        cur = self.bbs_combo.currentIndex()
+        if cur >= 0 and base(cur) == want:
+            return cur
+        for i in range(self.bbs_combo.count()):
+            if base(i) == want:
+                return i
+        return -1
+
+    @staticmethod
+    def _lc_cb(r: dict, name: str, *args):
+        """Call one of the Bulletins tab's callbacks. The dialog may have
+        been closed (and deleted) while the link was up."""
+        fn = r.get(name)
+        if fn is None:
+            return
+        try:
+            fn(*args)
+        except RuntimeError:
+            pass   # wrapped C++ widget already deleted
+
+    def bull_refresh_categories(self, on_status, on_done, on_fail):
+        """Start a category refresh for the Bulletins tab.
+        on_status(text, cancellable) — progress for the button / label
+        on_done(categories)          — LC came back (already saved)
+        on_fail(msg or None)         — msg is shown; None = nothing to say
+        """
+        if self._lc_refresh is not None:
+            on_fail("A category refresh is already running.")
+            return
+        home = self.config.get("user", {}).get("home_bbs", "").strip()
+        if not home:
+            on_fail("Set your Home BBS in Settings → My Station first "
+                    "(and press OK so it is saved).")
+            return
+        r = {"on_status": on_status, "on_done": on_done, "on_fail": on_fail}
+
+        if self.worker and self.worker.session and self._logged_in:
+            if not self._is_home_bbs():
+                on_fail(f"You're connected to "
+                        f"{self._get_active_bbs_entry().get('callsign', 'a BBS')}, "
+                        f"not your Home BBS ({home}).\n\n"
+                        "Disconnect first, then press Refresh now again.")
+                return
+            self._lc_refresh = r
+            on_status("Fetching categories…", False)
+            self.worker.do_list_categories(open_dialog=False)
+            return
+
+        if not self.btn_connect.isEnabled():
+            on_fail("QtC is busy connecting or recovering from the last "
+                    "session. Try again in a moment.")
+            return
+        idx = self._home_bbs_entry_index()
+        if idx < 0:
+            on_fail(f"Your Home BBS ({home}) isn't in the BBS List.\n\n"
+                    "Add it there, then press Refresh now again.")
+            return
+        self.bbs_combo.setCurrentIndex(idx)
+        call = (self.bbs_combo.itemData(idx) or {}).get("callsign", home)
+        self._lc_refresh      = r
+        self._lc_only_pending = True
+        self._on_connect()
+        if self.btn_connect.isEnabled():
+            # _on_connect refused (no Telnet login, no host, ...) and has
+            # already told the user why.
+            self._lc_only_pending = False
+            self._lc_refresh      = None
+            on_fail(None)
+            return
+        on_status(f"Connecting to {call}…", True)
+
+    def bull_refresh_cancel(self):
+        """Cancel from the Bulletins tab while connecting: don't send LC,
+        hang up as soon as the link is up (or let the modem's own
+        failure end it)."""
+        r = self._lc_refresh
+        if r is None or not self.worker:
+            return
+        r["cancelled"] = True
+        self.worker.lc_cancel = True
+        self.worker.do_abort()
+        self._lc_cb(r, "on_status",
+                    "Cancelling — hanging up as soon as the link answers…",
+                    False)
+
+    def bull_refresh_detach(self):
+        """The Bulletins tab closed: keep the refresh running (the result
+        is saved to config either way) but stop calling into the dialog."""
+        r = self._lc_refresh
+        if r is not None:
+            for k in ("on_status", "on_done", "on_fail"):
+                r[k] = None
+
     def _auto_category_update_due(self) -> bool:
         """True iff 'Check for new bulletins on connect' is on AND
         (last_lc_at is None OR (now - last_lc_at) >= LC_REFRESH_DAYS).
@@ -6919,6 +7237,10 @@ class MainWindow(QMainWindow):
             self._update_folder_counts()
         except Exception:
             pass
+        r = self._lc_refresh
+        if r is not None:
+            self._lc_refresh = None
+            self._lc_cb(r, "on_done", categories)
         action = self._post_lc_action
         self._post_lc_action = None
         if action:

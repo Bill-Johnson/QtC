@@ -29,8 +29,14 @@ json.dump({
                   "telnet_port": 8010}],
 }, open(cfg_path, "w"))
 
+# The whole QtC data folder lives in the sandbox (config.json.bak, the
+# lock file, window_state.json ...). Setting only _CONFIG_PATH let
+# save_config overwrite the user's REAL config.json.bak (found 2026-11-29).
+os.environ["XDG_DATA_HOME"] = sandbox
+os.environ["APPDATA"] = sandbox
 import main_window as M
 M._CONFIG_PATH = cfg_path                     # never touch the real one
+M._CONFIG_BAK  = cfg_path + ".bak"
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtCore import QEvent, Qt

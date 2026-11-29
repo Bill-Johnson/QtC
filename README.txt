@@ -55,15 +55,19 @@ Mail
 - Bounded mail check — every listing is limited by something you
   control, never by how busy the BBS is: LM lists your own mailbox,
   L> CATEGORY lists one page of each bulletin category you subscribe to,
-  and OP sets the BBS page length (20 by default) so a long listing
-  pauses instead of streaming. Only personal mail addressed to your
+  and OP sets the BBS page length so a long listing pauses instead of
+  streaming. Each BBS List entry has its own page limit (20 by default;
+  keep it low on slow HF, raise it or turn it off on faster links;
+  Telnet BBSes never page). Only personal mail addressed to your
   callsign is auto-downloaded — never sysop chatter or system traffic
 - Auto-download of new personal mail when you connect from Mail view.
   Connecting from Terminal or Debug view logs in and stops there — you
   drive
 - Compose & reply — personal (P) and bulletin (B) message types. A
   missing callsign or subject is caught before the window closes, so
-  nothing you typed is lost
+  nothing you typed is lost. Send a bulletin to a distribution area with
+  SITREP@USA in the To field, or To SITREP and USA in the @ field.
+  LinBPQ keeps only the first 6 characters of a bulletin category
 - Drafts folder — close a message you are not ready to send and QtC
   asks Save Draft / Discard / Cancel. Drafts stay on your computer and
   never go to the BBS; open one later (Open Draft or double-click),
@@ -79,10 +83,12 @@ Bulletins
 - Subscribe by category (SITREP, EWN, WX, BDN, ...); browse in the
   folder tree
 - Category list straight from the BBS — QtC runs the node's LC command on
-  your first Home BBS connect and every 10 days after, and shows every
+  your first Home BBS connect and every 30 days after, and shows every
   category it carries, with message counts, as a checkable list; pick
   subscriptions from what the BBS actually offers instead of typing names
-  blind. "Refresh now" (while connected) updates it on demand
+  blind. "Refresh now" updates it on demand: it connects to your Home
+  BBS, fetches the list and hangs up (or just fetches it if you are
+  already connected there)
 - New-category alerts — QtC remembers the known category set and drops a
   Notifications entry whenever a brand-new category appears on your BBS
 - Selection dialog with size estimates — prune before pulling over slow RF
@@ -296,7 +302,8 @@ First-Time Setup
 4. Close Settings, select your BBS from the dropdown, and click Connect
 5. After your first connect to your Home BBS, open Settings -> Bulletins —
    QtC has already pulled the category list off the node. Tick the ones you
-   want (SITREP, WX, ...); "Refresh now" updates the list while connected
+   want (SITREP, WX, ...); "Refresh now" fetches a fresh list any time —
+   it connects, gets the list and hangs up
 
 On your first connection QtC will ask whether to download all personal messages
 or new only. After that, only new messages (PN) are fetched automatically —

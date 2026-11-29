@@ -201,16 +201,16 @@ with your OS, the modem and its version, what you did, and the Debug view text
 - **PTT** — for VARA, RTS or DTR via serial port, with both lines set low before QtC opens the port, so opening it does not key the radio; defensive flow-control flags for Digirig / CP2105 setups. **On `dev`:** or **CAT PTT** through flrig or Hamlib rigctld, with a 30-second maximum-transmit safety release. Packet and the experimental modems key the radio themselves
 
 ### Mail
-- **Bounded mail check** — every listing is limited by something you control, never by how busy the BBS is: `LM` lists your own mailbox, `L> CATEGORY` lists one page of each bulletin category you subscribe to, and `OP` sets the BBS page length (20 by default) so a long listing pauses instead of streaming. Only personal mail addressed to your callsign is auto-downloaded — never sysop chatter or system traffic
+- **Bounded mail check** — every listing is limited by something you control, never by how busy the BBS is: `LM` lists your own mailbox, `L> CATEGORY` lists one page of each bulletin category you subscribe to, and `OP` sets the BBS page length so a long listing pauses instead of streaming. Each BBS List entry has its own page limit (20 by default; keep it low on slow HF, raise it or turn it off on faster links; Telnet BBSes never page). Only personal mail addressed to your callsign is auto-downloaded — never sysop chatter or system traffic
 - **Auto-download** of new personal mail when you connect from Mail view. Connecting from Terminal or Debug view logs in and stops there — you drive
-- **Compose & reply** — personal (P) and bulletin (B) message types. A missing callsign or subject is caught before the window closes, so nothing you typed is lost
+- **Compose & reply** — personal (P) and bulletin (B) message types. Send a bulletin to a distribution area by putting it in the To field (`SITREP@USA`) or in the @ field (To `SITREP`, @ `USA`). LinBPQ keeps only the first 6 characters of a bulletin category. A missing callsign or subject is caught before the window closes, so nothing you typed is lost
 - **📝 Drafts folder** — close a message you are not ready to send and QtC asks **Save Draft / Discard / Cancel**. Drafts stay on your computer and never go to the BBS; open one later (**Open Draft** or double-click), finish it, and OK moves it to the Outbox
 - **Outbox queue** — stage messages offline; everything queued goes out together on your next **Send / Receive**, with each message's size shown in the list
 - **Hierarchical addressing (HA)** — full support for routed addresses (e.g. `N0CALL.#REGION.ST.USA.NOAM`) in My Station, the address book, and Compose
 
 ### Bulletins
 - Subscribe by category (SITREP, EWN, WX, BDN, …); browse in the folder tree
-- **Category list straight from the BBS** — QtC runs the node's `LC` command on your first Home BBS connect and every 10 days after, and shows every category it carries, with message counts, as a checkable list; pick subscriptions from what the BBS actually offers instead of typing names blind. *🔄 Refresh now* (while connected) updates it on demand
+- **Category list straight from the BBS** — QtC runs the node's `LC` command on your first Home BBS connect and every 30 days after, and shows every category it carries, with message counts, as a checkable list; pick subscriptions from what the BBS actually offers instead of typing names blind. *🔄 Refresh now* updates it on demand: it connects to your Home BBS, fetches the list and hangs up (or, if you are already connected there, just fetches it)
 - **New-category alerts** — QtC remembers the known category set and drops a 🔔 Notifications entry whenever a brand-new category appears on your BBS
 - **Selection dialog with size estimates** — prune before pulling over slow RF
 - **First-visit backlog management** — only the newest few bulletins per category are kept on a new install (2 on VARA HF and packet, 3 on the roomier VARA FM / Telnet paths); skipped bulletins are tombstoned and never reappear
@@ -379,7 +379,7 @@ Linux/Mac `.tar.gz` release. Requires Python 3.10+, PyQt6, and pyserial.
 2. Go to the **BBS List** tab — add your BBS with its transport (VARA HF, VARA FM, Direwolf, (Qt)SoundModem, or Telnet; a Telnet BBS gets its username and password here)
 3. Go to the **PTT** tab — select serial port and signal (RTS recommended for Digirig), or on `dev` **CAT via flrig / rigctld** for a radio keyed over CAT
 4. Close Settings, select your BBS from the dropdown, and click **⚡ Connect**
-5. After your first connect to your Home BBS, open **Settings → Bulletins** — QtC has already pulled the category list off the node. Tick the ones you want (SITREP, WX, …); **🔄 Refresh now** updates the list while you are connected
+5. After your first connect to your Home BBS, open **Settings → Bulletins** — QtC has already pulled the category list off the node. Tick the ones you want (SITREP, WX, …); **🔄 Refresh now** fetches a fresh list any time — it connects, gets the list and hangs up
 
 On your first connection QtC will ask whether to download all personal messages or new only. After that, only new messages (PN) are fetched automatically — keeping sessions short and efficient over slow RF links.
 
