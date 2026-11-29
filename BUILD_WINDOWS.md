@@ -4,7 +4,8 @@
 Builds `QtC.exe` on Windows with PyInstaller, straight from a git clone of
 the repo, and zips it for the GitHub Release.
 
-**Throughout this doc, the build folder is the repo itself: `C:\Ham\QtC\`.**
+**Throughout this doc, the build folder is the repo itself: `C:\Build\QtC\`.**
+Any folder works; if you use another one, read it in place of `C:\Build\QtC\` below.
 Nothing is copied by hand. Every command below shows the folder you must be
 in before running it. Commands are for **PowerShell**.
 
@@ -17,13 +18,13 @@ Python 3.10 or newer and Git for Windows, then in PowerShell:
 pip install pyinstaller pillow pyqt6 pyserial keyring
 ```
 
-If `C:\Ham\QtC\` does not exist yet, clone it and switch to the `windows`
+If `C:\Build\QtC\` does not exist yet, clone it and switch to the `windows`
 branch — a fresh clone starts on `main`, which has the wrong `QtC.spec`:
 
-**Be at:** `C:\Ham\`
+**Be at:** `C:\Build\` (make the folder first if it isn't there: `mkdir C:\Build`)
 ```
 git clone https://github.com/Bill-Johnson/QtC.git
-cd C:\Ham\QtC
+cd C:\Build\QtC
 git checkout windows
 ```
 
@@ -31,7 +32,7 @@ git checkout windows
 
 ## Step 1 — Get the latest source
 
-**Be at:** `C:\Ham\QtC\`
+**Be at:** `C:\Build\QtC\`
 ```
 git checkout windows
 git pull origin windows
@@ -63,7 +64,7 @@ If QtC is running on this machine, close it. PyInstaller cannot replace
 
 ## Step 3 — Generate the splash PNG
 
-**Be at:** `C:\Ham\QtC\`
+**Be at:** `C:\Build\QtC\`
 ```
 python make_splash.py
 ```
@@ -75,7 +76,7 @@ matches the build.
 
 ## Step 4 — Run PyInstaller
 
-**Be at:** `C:\Ham\QtC\`
+**Be at:** `C:\Build\QtC\`
 ```
 python -m PyInstaller --clean --noconfirm QtC.spec
 ```
@@ -83,9 +84,9 @@ python -m PyInstaller --clean --noconfirm QtC.spec
 `--clean` throws away the previous build's leftovers; `--noconfirm` replaces
 the old `dist\QtC\` without asking. Result:
 ```
-C:\Ham\QtC\build\           ← intermediate files, ignore
-C:\Ham\QtC\dist\QtC\        ← the folder that gets zipped
-C:\Ham\QtC\dist\QtC\QtC.exe
+C:\Build\QtC\build\           ← intermediate files, ignore
+C:\Build\QtC\dist\QtC\        ← the folder that gets zipped
+C:\Build\QtC\dist\QtC\QtC.exe
 ```
 Both folders are ignored by git.
 
@@ -93,13 +94,13 @@ Both folders are ignored by git.
 
 ## Step 5 — Zip it
 
-**Be at:** `C:\Ham\QtC\`
+**Be at:** `C:\Build\QtC\`
 ```
 Compress-Archive -Path dist\QtC -DestinationPath dist\QtC-X.Y.Z-beta-windows.zip -Force
 ```
 
 Use the version being built in place of `X.Y.Z`. The zip lands next to the
-`QtC` folder, in `C:\Ham\QtC\dist\`, and contains one top-level `QtC\`
+`QtC` folder, in `C:\Build\QtC\dist\`, and contains one top-level `QtC\`
 folder with the exe and everything it needs. Make a zip on every build, so
 the latest exe is always ready to hand over. Only the release build's zip
 goes up to GitHub.
@@ -108,7 +109,7 @@ goes up to GitHub.
 
 ## Step 6 — Put the splash back
 
-**Be at:** `C:\Ham\QtC\`
+**Be at:** `C:\Build\QtC\`
 ```
 git checkout -- qtc_splash.png
 git status --short
@@ -121,7 +122,7 @@ the exe already has its own copy. `git status --short` should print nothing.
 
 ## Step 7 — Test the exe
 
-Double-click `C:\Ham\QtC\dist\QtC\QtC.exe`.
+Double-click `C:\Build\QtC\dist\QtC\QtC.exe`.
 
 Verify:
 - [ ] Splash shows once, icon in title bar and taskbar
@@ -132,7 +133,7 @@ Verify:
 - [ ] Config persists in `%APPDATA%\qtc\config.json` after close and reopen
 - [ ] SmartScreen popup — click "More info" → "Run anyway"
 
-Upload `C:\Ham\QtC\dist\QtC-X.Y.Z-beta-windows.zip` to the existing GitHub
+Upload `C:\Build\QtC\dist\QtC-X.Y.Z-beta-windows.zip` to the existing GitHub
 Release as its second asset. Do not create a separate release.
 
 ---
@@ -140,7 +141,7 @@ Release as its second asset. Do not create a separate release.
 ## Troubleshooting
 
 **"Unable to find QtC.spec"**
-You are not in `C:\Ham\QtC\`, or not on the `windows` branch. Redo Step 1.
+You are not in `C:\Build\QtC\`, or not on the `windows` branch. Redo Step 1.
 
 **"PermissionError" / "Access is denied" removing dist\QtC**
 QtC is still running. Close it (Step 2) and rerun Step 4.
@@ -153,7 +154,7 @@ or the runtime `sys._MEIPASS` lookup.
 **App crashes immediately on launch**
 Run the exe from a console so you can see the traceback:
 
-**Be at:** `C:\Ham\QtC\dist\QtC\`
+**Be at:** `C:\Build\QtC\dist\QtC\`
 ```
 .\QtC.exe
 ```
@@ -198,7 +199,7 @@ Then build from Step 1.
 
 The repo already contains `qtc_icon.ico`. Only do this if it's missing.
 
-**Be at:** `C:\Ham\QtC\`
+**Be at:** `C:\Build\QtC\`
 
 ```
 python -c "
