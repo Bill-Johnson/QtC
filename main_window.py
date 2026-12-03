@@ -1,4 +1,4 @@
-# QtC v0.16.0-dev — main_window.py  (built 2026-11-26)
+# QtC v0.16.0-dev — main_window.py  (built 2026-12-02)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -40,6 +40,7 @@ from PyQt6.QtGui import (QFont, QColor, QTextCursor, QPalette, QAction, QPixmap,
 
 from transport import TelnetTransport
 from transport import VARA_MODEMS, vara_address, entry_vara_address
+from transport import ConnectCancelled
 
 # AX.25 packet modems reached over AGW — transport key -> display name.
 AGW_MODEMS = {"direwolf": "Direwolf", "soundmodem": "(Qt)SoundModem"}
@@ -381,6 +382,9 @@ class SessionWorker(QThread):
     sig_connected     = pyqtSignal()
     sig_rf_connected  = pyqtSignal()   # fires when RF link up, before login
     sig_disconnected  = pyqtSignal()
+    # Disconnect pressed before the link was up. True if QtC had reached
+    # the modem (so it may need its reset pause before the next try).
+    sig_connect_cancelled = pyqtSignal(bool)
     sig_mail_summary  = pyqtSignal(object)
     sig_download_done = pyqtSignal(int)
     sig_send_result   = pyqtSignal(bool, str)
@@ -404,6 +408,12 @@ class SessionWorker(QThread):
         # Set from the GUI thread by Cancel on Bulletins → Refresh now;
         # read by _run_connect_lc between the login and the LC.
         self.lc_cancel = False
+        # Connect pacing for VARA-protocol modems, set by the GUI before
+        # the connect (see VaraTransport.startup_wait / port_retry_secs),
+        # and Disconnect-while-connecting (cancel_connect).
+        self.modem_startup_wait = 0.0
+        self.modem_port_retry   = None
+        self._cancel_requested  = False
         import queue as _queue
         import threading as _threading
         self._queue    = _queue.Queue()
@@ -461,6 +471,24 @@ class SessionWorker(QThread):
 
     def do_disconnect(self):
         self._submit(("disconnect",))
+
+    def cancel_connect(self) -> bool:
+        """Disconnect pressed while connecting (GUI thread). For a
+        VARA-protocol modem this stops the port retries or the modem's
+        calling at once; connect() then raises ConnectCancelled. Returns
+        False when it can't help (other transports, or the link is
+        already up) — use do_disconnect() then."""
+        if self.bbs_entry.get("transport") not in VARA_MODEMS:
+            return False
+        s = self.session
+        t = getattr(s, "transport", None) if s else None
+        if t is None:
+            self._cancel_requested = True     # _make_session passes it on
+            return True
+        if t.connected:
+            return False
+        self._cancel_requested = True
+        return t.cancel_connect()
 
     def do_abort(self):
         """Stop an in-progress download immediately (called from the GUI
@@ -539,6 +567,14 @@ class SessionWorker(QThread):
                 elif t[0] == "download_bulletins": self._run_download_bulletins(t[1])
                 elif t[0] == "list_categories":    self._run_list_categories(t[1])
                 elif t[0] == "yapp_download":      self._run_yapp_download(t[1], t[2])
+            except ConnectCancelled as e:
+                # Operator's choice, not an error: back to idle, no box.
+                t_obj = getattr(self.session, "transport", None)
+                touched = bool(getattr(t_obj, "_modem_reached", False))
+                self.session = None
+                self._cancel_requested = False
+                self.sig_log.emit(f"[SYS] {e}")
+                self.sig_connect_cancelled.emit(touched)
             except Exception as e:
                 self.sig_error.emit(str(e))
 
@@ -574,7 +610,8 @@ class SessionWorker(QThread):
             mycall        = self.config["user"]["callsign"]
             target_call   = e.get("callsign", "")
             if not target_call:
-                raise ValueError("No BBS callsign set for VARA connection.")
+                raise ValueError(
+                    f"No BBS callsign set for {profile['name']} connection.")
             # Fall back to the modem's default BW when the entry lacks a
             # saved value (legacy entries pre-FM-BW support). The profile
             # supplies the timeouts — VARA's are the old fixed values.
@@ -589,6 +626,11 @@ class SessionWorker(QThread):
                 profile=profile,
             )
             t._log = lambda d, txt: self.sig_log.emit(f"[{d}] {txt.strip()}")
+            t.startup_wait = self.modem_startup_wait
+            if self.modem_port_retry:
+                t.port_retry_secs = self.modem_port_retry
+            if self._cancel_requested:
+                t._cancel_evt.set()
 
             # Wire remote-disconnect callback so BBS/VARA timeout updates the GUI
             t._on_disconnected_cb = lambda: self.sig_disconnected.emit()
@@ -5753,7 +5795,7 @@ class MainWindow(QMainWindow):
         # 500/2300 kHz options, FM swaps in NARROW/WIDE when picked.
         # Width fits "NARROW" + arrow without clipping.
         self.bw_combo.setFixedWidth(110)
-        self.bw_combo.setToolTip("VARA bandwidth — must match the BBS node setting")
+        self.bw_combo.setToolTip("Modem bandwidth — must match the BBS node setting")
         self.bw_combo.currentTextChanged.connect(lambda bw: self._vara_set_bw(bw))
         vara_layout.addWidget(self.bw_combo)
         self._toolbar_bw_set_for_mode("VARA HF", preferred="")
@@ -6122,6 +6164,31 @@ class MainWindow(QMainWindow):
         self._toolbar_bw_set_for_mode(mode_str)
         self._vara_retarget()
 
+    def _modem_reset_secs(self, entry: dict, note: bool = False) -> float:
+        """The pause a VARA-protocol modem gets after a session or a failed
+        connect: its profile's reset_wait (0 for every modem since F15).
+        Dev/QA only: env QTC_MODEM_RESET_WAIT=<seconds> overrides it for
+        every modem (QA F15, 2026-12-02); note=True logs that it did."""
+        secs = float(VARA_MODEMS.get((entry or {}).get("transport"), {})
+                     .get("reset_wait", 0))
+        ov = os.environ.get("QTC_MODEM_RESET_WAIT", "").strip()
+        if ov:
+            try:
+                secs = max(0.0, float(ov))
+                if note:
+                    self.debug_view.append(
+                        f"[SYS] QTC_MODEM_RESET_WAIT={ov}: reset pause "
+                        f"{secs:g} s (test override)\n", "#888888")
+            except ValueError:
+                pass
+        return secs
+
+    def _active_modem_name(self) -> str:
+        """Display name of the selected entry's VARA-protocol modem
+        (VARA HF, Mercury, VardeFM...) for status and log lines."""
+        t = (self._get_active_bbs_entry() or {}).get("transport")
+        return VARA_MODEMS[t]["name"] if t in VARA_MODEMS else "the modem"
+
     def _vara_retarget(self):
         """Point the idle modem link at the active entry's modem address
         (its Host / Command port). Idle only — a session owns the ports
@@ -6294,7 +6361,8 @@ class MainWindow(QMainWindow):
         if linked and not self._vara_was_linked:
             # Just linked (by this timer or anywhere else): put the
             # selected entry's bandwidth on VARA's waterfall.
-            self.debug_view.append("[SYS] Linked to VARA\n", "#888888")
+            self.debug_view.append(
+                f"[SYS] Linked to {self._active_modem_name()}\n", "#888888")
             self._vara_set_bw(self.bw_combo.currentText())
         self._vara_was_linked = linked
         if (linked or self._vara_relink_busy
@@ -6373,6 +6441,7 @@ class MainWindow(QMainWindow):
         self.worker.sig_connected.connect(self._on_connected)
         self.worker.sig_rf_connected.connect(self._on_rf_connected)
         self.worker.sig_disconnected.connect(self._on_disconnected)
+        self.worker.sig_connect_cancelled.connect(self._on_connect_cancelled)
         self.worker.sig_mail_summary.connect(self._on_mail_summary)
         self.worker.sig_download_done.connect(self._on_download_done)
         self.worker.sig_send_result.connect(self._on_send_result)
@@ -6399,13 +6468,16 @@ class MainWindow(QMainWindow):
             self._vara_ctrl.lend()
             import time as _time
             elapsed = _time.time() - self._last_disconnect_time
-            VARA_RESET_SECS = 8.0   # VARA needs up to 8s after RF disconnect
-            still_needed = VARA_RESET_SECS - elapsed
-            if still_needed > 0:
-                self._set_status(
-                    f"Waiting for VARA to reset… ({int(still_needed)}s)",
-                    connecting=True)
-                _time.sleep(still_needed)
+            # Pause after a session, per modem (profile reset_wait). 0 for
+            # every modem since 2026-12-02: the open modems take a new
+            # client at once, and VARA FM reconnected first try 1-3 s
+            # after DISCONNECTED (QA F15). Any pause runs in the worker,
+            # not here on the GUI thread, so Disconnect can stop it.
+            reset_secs = self._modem_reset_secs(entry, note=True)
+            self.worker.modem_startup_wait = max(0.0, reset_secs - elapsed)
+            if reset_secs > 0 and elapsed < 30:
+                from transport import VaraTransport as _VT
+                self.worker.modem_port_retry = _VT.PORT_RETRY_RESET
 
         # Remember this BBS so it pre-selects on next launch
         self.config.setdefault("app", {})["last_bbs_index"] = self.bbs_combo.currentIndex()
@@ -6435,9 +6507,27 @@ class MainWindow(QMainWindow):
         self.worker.do_connect_and_check(login_only=self._login_only_connect)
 
     def _on_disconnect(self):
+        # Still connecting to a VARA-protocol modem: stop it now (port
+        # retries, reset wait or the modem's calling) instead of queueing
+        # a disconnect behind a connect that may take minutes.
+        if self.worker and not self._logged_in and self.worker.cancel_connect():
+            self._set_status("Cancelling the connect…", connecting=True)
+            return
         if self.worker:
             self.worker.do_disconnect()
         self._set_status("Disconnecting…", connecting=True)
+
+    def _on_connect_cancelled(self, reached_modem: bool):
+        """Disconnect pressed before the link came up. Same clean-up as a
+        disconnect, minus the error box. If QtC never reached the modem
+        (not running), the next Connect needn't wait for a modem reset."""
+        prev = self._last_disconnect_time
+        if self._mc_active_entry is not None:
+            self._mc_end_retry()          # the operator stopped this try
+        self._on_disconnected()
+        if not reached_modem:
+            self._last_disconnect_time = prev
+        self._set_status("Connect cancelled", connected=False)
 
     def _set_transport_terminal_mode(self, enabled: bool):
         """Enable/disable background data streaming on the active transport."""
@@ -6936,11 +7026,27 @@ class MainWindow(QMainWindow):
             self.btn_connect.setEnabled(True)
             return
 
-        # Give VARA a moment to reset its TCP listener before allowing reconnect
-        # and reclaiming VaraControl — a failed RF connect can take ~10-15s to recover
-        self.terminal.append("[SYS] Waiting for VARA to reset…\n", "#888888")
+        # QtC never reached the modem (not running, wrong port): there is
+        # nothing to reset, so Connect comes straight back — start the
+        # modem or pick another entry and go (2026-12-02).
+        t = getattr(getattr(self.worker, "session", None), "transport", None)
+        if t is not None and hasattr(t, "_modem_reached") and not t._modem_reached:
+            self._vara_ctrl.reclaim(self._vara_ctrl.gen)
+            self.btn_connect.setEnabled(True)
+            return
+
+        # Give the modem its reset pause (VARA 8 s; none for the open
+        # modems, which take a new client at once) before allowing a
+        # reconnect and reclaiming VaraControl.
+        secs = self._modem_reset_secs(self._get_active_bbs_entry())
         gen = self._vara_ctrl.gen
-        QTimer.singleShot(8000, lambda: self._vara_recover(gen))
+        if secs <= 0:
+            self._vara_recover(gen)
+            return
+        self.terminal.append(
+            f"[SYS] Waiting for {self._active_modem_name()} to reset…\n",
+            "#888888")
+        QTimer.singleShot(int(secs * 1000), lambda: self._vara_recover(gen))
 
     def _vara_recover(self, gen: int = None):
         """Called ~8s after a connection error to re-enable connect and reclaim VARA.
@@ -6953,7 +7059,9 @@ class MainWindow(QMainWindow):
         self._vara_ctrl.reclaim(gen)
         self.btn_connect.setEnabled(True)
         self._logged_in = False   # not connected yet — stays off until next connect
-        self.terminal.append("[SYS] VARA ready — you may reconnect.\n", "#888888")
+        self.terminal.append(
+            f"[SYS] {self._active_modem_name()} ready — you may reconnect.\n",
+            "#888888")
 
     def _on_log(self, line: str):
         """
@@ -7247,6 +7355,7 @@ class MainWindow(QMainWindow):
             return
         r["cancelled"] = True
         self.worker.lc_cancel = True
+        self.worker.cancel_connect()   # VARA-protocol: stop calling now
         self.worker.do_abort()
         self._lc_cb(r, "on_status",
                     "Cancelling — hanging up as soon as the link answers…",
@@ -7420,6 +7529,16 @@ class MainWindow(QMainWindow):
 
     def _on_bulletin_done(self, count: int):
         """Called when bulletin downloads complete."""
+        # Reload the list if a bulletin folder is on screen, the way
+        # _on_download_done does for the Inbox. Counts alone left a
+        # Mail-Call bulletin showing "(1)" on the folder but missing from
+        # the list until the user changed folders (Bill, 2026-12-01).
+        # load_table keeps the highlight on the same message, so nothing
+        # new gets marked read.
+        cur = getattr(self, "_current_folder", "")
+        if isinstance(cur, str) and (cur == "bulletins"
+                                     or cur.startswith("bulletin:")):
+            self._refresh_folder(cur)
         self._update_folder_counts()
         bull_line = f"\n[BULL] Downloaded {count} bulletin(s).\n"
         self.terminal.append(bull_line, "#aaffff")

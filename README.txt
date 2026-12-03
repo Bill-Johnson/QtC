@@ -368,6 +368,11 @@ Packet Setup (Direwolf / SoundModem)
 - Channel is Direwolf's CHANNEL number, or the SoundModem modem (A = 0).
   Leave it at 0 for one radio
 - The modem keys the radio — set PTT in Direwolf or SoundModem, not in QtC
+- Direwolf: put MAXV22 0 in direwolf.conf (then restart Direwolf).
+  Without it Direwolf tries AX.25 v2.2 first; most BBSes answer v2.0
+  only, and after that fall-back Direwolf can reset the link in the
+  middle of a session. QtC then stops and says so. QtSoundModem /
+  SoundModem only use v2.0 and need nothing
 
 ------------------------------------------------------------------------
 

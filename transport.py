@@ -1,4 +1,4 @@
-# QtC v0.15.0-beta — transport.py  (built 2026-11-26)
+# QtC v0.15.0-beta — transport.py  (built 2026-12-02)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -38,6 +38,11 @@ SUPPORTED_TEXT_CODECS = ("utf-8", "cp437", "cp850")
 # wait for is at the end), and a read waiting on a prompt gives up as if
 # it had timed out. Silence timeouts are unchanged.
 MAX_RX_BUFFER = 2 * 1024 * 1024
+
+
+class ConnectCancelled(ConnectionError):
+    """The operator pressed Disconnect while a connect was still under way.
+    Not an error: the GUI goes back to idle without an error box."""
 
 
 def _capped(buf: bytes) -> bytes:
@@ -461,6 +466,18 @@ class TelnetTransport:
 #                    a slow second frame of the banner isn't talked over.
 #   disconnect_wait  how long to wait for DISCONNECTED after DISCONNECT
 #                    (the modem delivers what is queued first).
+#   reset_wait       seconds to pause before connecting again right after
+#                    a session, and the cue for the longer command-port
+#                    retry. 0 for every modem since 2026-12-02: the open
+#                    modems keep listening and take a new client at once
+#                    (VardeFM/Mercury source, Data2G log), and VARA FM
+#                    reconnected first try 1-3 s after DISCONNECTED with
+#                    no pause (QA F15). Kept as a knob in case a modem
+#                    turns out to need one.
+#   hangup_wait      after `b` has left the modem's TX buffer, how long to
+#                    let the BBS end the link itself before QtC sends
+#                    DISCONNECT. Must cover one BBS turnaround at the
+#                    modem's slowest frame, like AGW's HANGUP_WAIT_SECS.
 #
 # VARA's numbers are exactly what QtC used before profiles existed.
 # Mercury (measured on air 2026-11-14): BW500 slowest frames key ~27 s;
@@ -474,27 +491,27 @@ VARA_MODEMS = {
                     bw_style="hf", experimental=False,
                     connect_timeout=90, min_reply_wait=0,
                     min_nudge_wait=0, disconnect_wait=60,
-                    modem_decides=False),
+                    hangup_wait=10, reset_wait=0, modem_decides=False),
     "vara_fm": dict(name="VARA FM", bw=["NARROW", "WIDE"], bw_default="NARROW",
                     bw_style="fm", experimental=False,
                     connect_timeout=90, min_reply_wait=0,
                     min_nudge_wait=0, disconnect_wait=60,
-                    modem_decides=False),
+                    hangup_wait=10, reset_wait=0, modem_decides=False),
     "mercury": dict(name="Mercury", bw=["500", "2300"], bw_default="500",
                     bw_style="hf", experimental=True,
                     connect_timeout=330, min_reply_wait=90,
                     min_nudge_wait=60, disconnect_wait=240,
-                    modem_decides=True, connect_cap=900),
+                    hangup_wait=60, modem_decides=True, connect_cap=900),
     "data2g":  dict(name="Data2G", bw=["500", "2300"], bw_default="500",
                     bw_style="hf", experimental=True,
                     connect_timeout=300, min_reply_wait=30,
                     min_nudge_wait=20, disconnect_wait=60,
-                    modem_decides=True, connect_cap=900),
+                    hangup_wait=20, modem_decides=True, connect_cap=900),
     "vardefm": dict(name="VardeFM", bw=[], bw_default="",
                     bw_style="none", experimental=True,
                     connect_timeout=300, min_reply_wait=30,
                     min_nudge_wait=20, disconnect_wait=60,
-                    modem_decides=True, connect_cap=900),
+                    hangup_wait=15, modem_decides=True, connect_cap=900),
 }
 
 
@@ -597,6 +614,7 @@ class VaraTransport:
         self.MIN_REPLY_WAIT  = p.get("min_reply_wait", 0)
         self.MIN_NUDGE_WAIT  = p.get("min_nudge_wait", 0)
         self.disconnect_wait = p.get("disconnect_wait", 60)
+        self.hangup_wait     = p.get("hangup_wait", 10)
         self.modem_decides   = bool(p.get("modem_decides", False))
         self.connect_cap     = p.get("connect_cap", 900)
         # time.time() of the last command-port line from the modem (PTT,
@@ -613,6 +631,22 @@ class VaraTransport:
         self._lost_reason = None         # why VARA ended the link, if it did
         self._busy      = False          # Channel busy flag
         self._buffer    = 0             # Bytes in VARA TX queue
+        self._last_send = 0.0           # time.time() of the last send()
+        self._buffer_empty_since_send = True  # BUFFER 0 seen after it
+        self._closing   = False         # our own sign-off is in progress
+        # Connect pacing, set by the GUI before connect() (2026-12-02):
+        # startup_wait     seconds to let the modem reset after our last
+        #                  session before the first try (was a GUI-thread
+        #                  sleep that froze the window)
+        # port_retry_secs  how long to keep retrying a refused command
+        #                  port. Short by default — nothing listening
+        #                  usually means the modem isn't running; the GUI
+        #                  makes it longer right after a session, when VARA
+        #                  really is resetting its listener.
+        self.startup_wait    = 0.0
+        self._modem_reached  = False    # cmd port opened during connect()
+        self.port_retry_secs = self.PORT_RETRY_SHORT
+        self._cancel_evt     = threading.Event()
         self._last_cmd_resp = ""        # Last raw response from cmd port
 
         self._cmd_buf   = b""           # Unprocessed bytes from cmd port
@@ -804,12 +838,20 @@ class VaraTransport:
                 elif upper.startswith(self.RESP_DISCONNECTED):
                     # The monitor only runs while linked — disconnect()
                     # stops it before sending DISCONNECT — so this one is
-                    # never ours. Set the reason before connected drops: a
-                    # blocked read raises with it the moment it looks.
-                    self._lost_reason = (
-                        f"{self.modem_name} reports the link to {self.target_call} is gone")
-                    self.connected = False
-                    self._emit("SYS", self._lost_reason)
+                    # never ours. While _closing it is the BBS answering
+                    # our `b`: the clean ending, not a lost link, and the
+                    # caller of disconnect() updates the GUI itself.
+                    closing = self._closing
+                    if closing:
+                        self.connected = False
+                        self._emit("SYS", f"{self.target_call} hung up")
+                    else:
+                        # Set the reason before connected drops: a blocked
+                        # read raises with it the moment it looks.
+                        self._lost_reason = (
+                            f"{self.modem_name} reports the link to {self.target_call} is gone")
+                        self.connected = False
+                        self._emit("SYS", self._lost_reason)
                     # Remote-initiated disconnect (BBS timeout, far-end bye, etc.)
                     # Stop the monitor thread, release PTT, and clean up sockets
                     # so VARA can reset its TCP listener before the next connect.
@@ -820,7 +862,7 @@ class VaraTransport:
                             self.ptt.close()
                         except Exception:
                             pass
-                    if self._on_disconnected_cb:
+                    if self._on_disconnected_cb and not closing:
                         self._on_disconnected_cb()
                     self._cleanup()
                     return   # exit the monitor thread cleanly
@@ -831,6 +873,8 @@ class VaraTransport:
                 elif upper.startswith(self.RESP_BUFFER):
                     try:
                         self._buffer = int(line.split()[1])
+                        if self._buffer == 0:
+                            self._buffer_empty_since_send = True
                     except (IndexError, ValueError):
                         pass
                 elif upper == "PTT ON":
@@ -913,40 +957,74 @@ class VaraTransport:
 
     # ── Public interface (mirrors TelnetTransport) ────────────────
 
+    # Command-port retry windows (seconds) — see port_retry_secs.
+    PORT_RETRY_SHORT  = 2.0     # modem probably not running: say so fast
+    PORT_RETRY_RESET  = 15.0    # just after a session: VARA resets ~15 s
+    PORT_RETRY_DELAY  = 1.0
+
+    def cancel_connect(self) -> bool:
+        """Stop a connect that is still under way (GUI thread). True if the
+        link wasn't up yet, so connect() will stop and raise
+        ConnectCancelled; False once linked — use disconnect() then."""
+        self._cancel_evt.set()
+        return not self.connected
+
+    def _check_cancel(self):
+        if self._cancel_evt.is_set():
+            raise ConnectCancelled(
+                f"Connect to {self.target_call} cancelled")
+
     def connect(self):
         """
         Open command + data sockets, handshake with VARA, initiate RF connect.
-        Raises ConnectionError if anything fails.
+        Raises ConnectionError if anything fails, ConnectCancelled if the
+        operator pressed Disconnect first.
         """
         self._lost_reason = None
-        # 1. Open command socket — retry generously since VARA needs time
-        #    to reset its TCP listener after a previous disconnect/failed connect.
-        #    A failed RF connect can leave VARA resetting for up to ~15 seconds.
-        _RETRY_ATTEMPTS = 12
-        _RETRY_DELAY    = 3.0   # seconds between attempts (36s total window)
+        self._closing = False
+        # 0. Let the modem finish resetting after our last session.
+        if self.startup_wait > 0:
+            self._emit("SYS", f"Waiting {self.startup_wait:.0f} s for "
+                              f"{self.modem_name} to reset…")
+            if self._cancel_evt.wait(self.startup_wait):
+                self._check_cancel()
+        # 1. Open command socket. Refused straight away means nothing is
+        #    listening: usually the modem isn't running, so the default
+        #    window is short. Right after a session the GUI widens it,
+        #    because VARA takes up to ~15 s to reset its listener.
         last_err = None
-        for attempt in range(1, _RETRY_ATTEMPTS + 1):
+        deadline = time.time() + self.port_retry_secs
+        attempt  = 0
+        while True:
+            self._check_cancel()
+            attempt += 1
             try:
                 self._cmd_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
                 self._cmd_sock.settimeout(10)
                 self._cmd_sock.connect((self.vara_host, self.cmd_port))
                 last_err = None
+                self._modem_reached = True
                 break   # connected OK
             except OSError as e:
                 last_err = e
                 self._cmd_sock.close()
                 self._cmd_sock = None
-                if attempt < _RETRY_ATTEMPTS:
+                if time.time() + self.PORT_RETRY_DELAY > deadline:
+                    break
+                if attempt == 1:
                     self._emit("SYS",
-                        f"{self.modem_name} not ready (attempt {attempt}/{_RETRY_ATTEMPTS}) — "
-                        f"retrying in {int(_RETRY_DELAY)}s…")
-                    time.sleep(_RETRY_DELAY)
+                        f"{self.modem_name} not answering on "
+                        f"{self.vara_host}:{self.cmd_port} — retrying for up "
+                        f"to {self.port_retry_secs:.0f} s (Disconnect stops it)…")
+                if self._cancel_evt.wait(self.PORT_RETRY_DELAY):
+                    self._check_cancel()
 
         if last_err is not None:
             raise ConnectionError(
-                f"Cannot reach {self.modem_name} command port {self.vara_host}:{self.cmd_port} — "
-                f"{last_err}\n"
-                f"Is {self.modem_name} running?")
+                f"{self.modem_name} isn't answering on "
+                f"{self.vara_host}:{self.cmd_port} ({last_err}).\n\n"
+                f"Is {self.modem_name} running? Start it, or check the Host "
+                f"and Command port in this BBS entry, then Connect again.")
 
         # 2. Open data socket
         try:
@@ -973,11 +1051,12 @@ class VaraTransport:
         # Each command now waits for its OK / WRONG (until 2026-11-14 they
         # went out on fixed sleeps and the replies were never read).
         # bw_style "none" (VardeFM: width set by its own --mode) or an
-        # empty bandwidth sends nothing.
-        if self.vara_type == "none" or not self.bandwidth.strip():
+        # empty bandwidth sends nothing. Nor does VARA FM: its Narrow /
+        # Wide is a setting in VARA FM itself, and it answers WRONG to a
+        # NARROW / WIDE command (on air 2026-12-02; NARROW / WIDE only
+        # appear in what VARA FM reports, e.g. CONNECTED ... NARROW).
+        if self.vara_type in ("none", "fm") or not self.bandwidth.strip():
             bw_cmd = ""
-        elif self.vara_type == "fm":
-            bw_cmd = self.bandwidth.upper()
         else:
             bw_cmd = f"BW{self.bandwidth}"
         if bw_cmd and self._cmd_reply(bw_cmd) == "WRONG":
@@ -989,7 +1068,10 @@ class VaraTransport:
                 f"The modem rejected MYCALL {self.mycall} — check the "
                 f"callsign in Settings")
 
-        # 5. Initiate RF connection
+        # 5. Initiate RF connection — unless Disconnect came in meanwhile
+        if self._cancel_evt.is_set():
+            self._cleanup()
+            self._check_cancel()
         if self._cmd_reply(f"CONNECT {self.mycall} {self.target_call}") == "WRONG":
             self._cleanup()
             raise ConnectionError(
@@ -1016,7 +1098,11 @@ class VaraTransport:
                 timed_out_why = (f"{self.modem_name} still calling after "
                                  f"{int(self.connect_cap // 60)} min")
                 break
-            line = self._read_cmd_line(timeout=2.0)
+            if self._cancel_evt.is_set():
+                # Stop the modem calling, then hand back to the GUI.
+                self._abort_connect()
+                self._check_cancel()
+            line = self._read_cmd_line(timeout=1.0)
             if not line:
                 continue
             if self.modem_decides:
@@ -1073,6 +1159,14 @@ class VaraTransport:
             self._cleanup()
             return
 
+        # Let the BBS end it first. DISCONNECT used to go 0.5 s after `b`,
+        # while `b` was still in the modem's buffer (Data2G log 2026-11-15:
+        # BUFFER 1, then DISCONNECT), so both ends tore the link down at
+        # once. Packet and TNC already wait like this (HANGUP_WAIT_SECS).
+        self._closing = True
+        if self._wait_for_bbs_hangup():
+            return   # the cmd monitor saw DISCONNECTED and cleaned up
+
         # Signal the background monitor to stop — we take over cmd reading
         # here so we can handle PTT during the drain + CW ID
         self._stop_evt.set()
@@ -1110,6 +1204,35 @@ class VaraTransport:
 
         self.connected = False
         self._cleanup()
+
+    # A modem that never reports BUFFER: once this long has passed since
+    # the last send with nothing queued, treat what was sent as gone.
+    TX_DRAIN_GRACE_SECS = 3.0
+
+    def _wait_for_bbs_hangup(self) -> bool:
+        """After `b`: wait for the modem to send it (BUFFER 0), then up to
+        hangup_wait for the BBS to end the link. True if it did — the cmd
+        monitor has then released PTT and closed the sockets. The cmd
+        monitor keeps running throughout, so PTT and the CW ID are still
+        handled."""
+        drain_end = time.time() + self.disconnect_wait
+        while time.time() < drain_end:
+            if not self.connected:
+                return True
+            with self._cmd_lock:
+                sent = (self._buffer_empty_since_send
+                        or (self._buffer == 0
+                            and time.time() - self._last_send
+                                >= self.TX_DRAIN_GRACE_SECS))
+            if sent:
+                break
+            time.sleep(0.2)
+        hang_end = time.time() + self.hangup_wait
+        while time.time() < hang_end:
+            if not self.connected:
+                return True
+            time.sleep(0.2)
+        return not self.connected
 
     def _cleanup(self):
         """Close sockets — called after disconnect or on error."""
@@ -1156,6 +1279,9 @@ class VaraTransport:
             raise ConnectionError(f"{self.modem_name} not connected")
         if isinstance(text, str):
             text = (text + "\r\n").encode("utf-8", errors="replace")
+        with self._cmd_lock:
+            self._last_send = time.time()
+            self._buffer_empty_since_send = False
         self._data_sock.sendall(text)
 
     def flush_input(self):
@@ -1440,6 +1566,14 @@ class AGWTransport:
     # air and cost two wasted frames (our DISC, its DM) — 2026-09-10.
     HANGUP_WAIT_SECS = 10
 
+    # Shown when the link is reset mid-session (see _handle_frame 'C').
+    # Names the Direwolf fix on purpose (Bill, 2026-12-02): an AGW client
+    # cannot ask for v2.0, only direwolf.conf can.
+    LINK_RESET_MSG = (
+        "The packet link to {bbs} was reset in the middle of the session, "
+        "and the BBS started over, so QtC stopped. If you use Direwolf, "
+        "add the line MAXV22 0 to direwolf.conf and restart Direwolf.")
+
     def __init__(self, host, port, mycall, target_call, radio_port=0,
                  timeout=120, modem_name="Direwolf", max_frame_data=256):
         self.host        = host
@@ -1628,11 +1762,33 @@ class AGWTransport:
             text = self._frame_text(data)
             self._emit("RX-CMD", text)
             with self._cond:
-                if call_from:
-                    self.remote_call = call_from
-                self.connected   = True
+                # A second CONNECTED on a live link means the link was
+                # reset and the BBS has started a new session: whatever
+                # QtC is waiting for is gone, and the fresh banner would
+                # be read as its answer (E7, 2026-10-01: "LM: 0 listed",
+                # really 15). Direwolf does this after a v2.2 -> v2.0
+                # fall-back; QtSoundModem only speaks v2.0 and never does.
+                reset = self.connected and not self._closing
+                if reset:
+                    self._lost_reason = self.LINK_RESET_MSG.format(
+                        bbs=self.remote_call)
+                    self.connected = False
+                else:
+                    if call_from:
+                        self.remote_call = call_from
+                    self.connected = True
                 self._link_event = ("C", text)
                 self._cond.notify_all()
+            if reset:
+                self._emit("SYS", self._lost_reason)
+                # End the BBS's new session too, so it doesn't sit idle.
+                try:
+                    self._send_frame("d", call_from=self.mycall,
+                                     call_to=self.remote_call)
+                    time.sleep(0.5)   # let the modem act before we close
+                except ConnectionError:
+                    pass
+                self._drop_link()
         elif kind == "d":
             text = self._frame_text(data)
             self._emit("RX-CMD", text)
@@ -2212,17 +2368,17 @@ class VaraControl:
         return False
 
     def set_bandwidth(self, bw: str) -> bool:
-        """Push a bandwidth selection to VARA.
+        """Push a bandwidth selection to the modem: BW500 / BW2300.
 
-        HF takes BW500 / BW2300 (with the BW prefix); FM takes a bare
-        NARROW / WIDE keyword. Caller passes the raw user-facing value
-        — "500", "2300", "NARROW", or "WIDE" — and this picks the wire
-        form by looking at the value itself."""
+        Caller passes the raw user-facing value — "500", "2300",
+        "NARROW" or "WIDE". VARA FM's Narrow / Wide is set in VARA FM
+        itself (it answers WRONG to a NARROW / WIDE command, on air
+        2026-12-02), so those send nothing."""
         if not bw:
             return False
         up = bw.upper().strip()
         if up in ("NARROW", "WIDE"):
-            return self.send(up)
+            return False
         return self.send(f"BW{up}")
 
     @property

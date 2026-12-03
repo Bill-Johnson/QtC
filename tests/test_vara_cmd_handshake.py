@@ -221,6 +221,7 @@ fake = types.SimpleNamespace(
     _vara_ctrl=types.SimpleNamespace(gen=5, reclaim=lambda g=None: calls.append(g)),
     btn_connect=types.SimpleNamespace(setEnabled=lambda v: calls.append(("btn", v))),
     terminal=types.SimpleNamespace(append=lambda *a: None),
+    _active_modem_name=lambda: "VARA HF",
     _logged_in=True)
 mw.MainWindow._vara_recover(fake, 4)
 check("_vara_recover with stale gen leaves port and button alone", calls == [])

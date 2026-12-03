@@ -109,6 +109,7 @@ def stub(mode="vara_hf", connect_enabled=True, logged_in=False, linked=False):
     s._vara_relink_busy = False
     s._vara_was_linked = linked
     s._get_active_bbs_entry = lambda: {"transport": mode}
+    s._active_modem_name = lambda: MW._active_modem_name(s)
     s.bw_combo = types.SimpleNamespace(currentText=lambda: "500")
     s.btn_connect = types.SimpleNamespace(isEnabled=lambda: connect_enabled)
     s._logged_in = logged_in

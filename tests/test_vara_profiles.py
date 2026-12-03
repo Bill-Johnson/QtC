@@ -136,6 +136,36 @@ check("VardeFM: no bandwidth command sent",
 check("VardeFM: MYCALL then CONNECT", [l.split()[0] for l in m.lines] == ["MYCALL", "CONNECT"])
 tv.abort()
 
+# 4b. VARA FM: Narrow/Wide is VARA FM's own setting — it answers WRONG to
+#     a NARROW / WIDE command (on air 2026-12-02), so none is sent.
+m = Modem()
+tf = VaraTransport("127.0.0.1", m.cmd, m.data, "N0CALL", "N0BBS-1",
+                   bandwidth="NARROW", profile=VARA_MODEMS["vara_fm"])
+tf._log = lambda *a: None
+tf.connect()
+check("VARA FM: no NARROW / WIDE / BW command on connect",
+      not any(l.startswith(("BW", "NARROW", "WIDE")) for l in m.lines),
+      f"got {m.lines}")
+tf.abort()
+m = Modem()
+th = VaraTransport("127.0.0.1", m.cmd, m.data, "N0CALL", "N0BBS-1",
+                   bandwidth="500", profile=VARA_MODEMS["vara_hf"])
+th._log = lambda *a: None
+th.connect()
+check("VARA HF: still sends BW500", "BW500" in m.lines, f"got {m.lines}")
+th.abort()
+from transport import VaraControl
+sent = []
+vc = VaraControl.__new__(VaraControl)
+vc.send = lambda cmd: sent.append(cmd) or True
+check("idle link: NARROW / WIDE from the dropdown send nothing",
+      VaraControl.set_bandwidth(vc, "NARROW") is False
+      and VaraControl.set_bandwidth(vc, "WIDE") is False and sent == [])
+check("idle link: 2300 still sends BW2300",
+      VaraControl.set_bandwidth(vc, "2300") and sent == ["BW2300"])
+check("no modem has a reset pause any more (F15, 2026-12-02)",
+      all(p.get("reset_wait", 0) == 0 for p in VARA_MODEMS.values()))
+
 # 5. host / port
 cfg = {"hf_host": "127.0.0.1", "hf_cmd_port": 8400, "hf_data_port": 8401}
 check("Mercury falls back to VARA HF's ports",

@@ -7,7 +7,7 @@ only place that records what changed and when.
 
 
 ========================================================================
-0.16.0-dev  (2026-11-29)  — development branch, not a release
+0.16.0-dev  (2026-12-02)  — development branch, not a release
 ========================================================================
 
 WHAT THIS IS
@@ -136,6 +136,43 @@ FIXED
     or ? (for example "Press [Enter] to continue...") stayed hidden
     until you typed something. It now shows after 2 seconds of quiet,
     or straight away if the BBS hangs up.
+  - New bulletins could be missing from the list. When Mail-Call
+    downloaded a bulletin, its folder showed the new count but the
+    bulletin did not appear until you clicked another folder and came
+    back. The open bulletin folder now reloads after a download: new
+    bulletins show up right away, bold and at the top, and nothing
+    is marked read on its own.
+  - Signing off over VARA, Mercury, Data2G or VardeFM no longer cuts in
+    on the BBS. QtC used to tell the modem to disconnect half a second
+    after sending B, while the B was still waiting to go out, so both
+    ends tore the link down at once. Now QtC waits until the B is sent
+    and gives the BBS time to hang up itself (10 s on VARA, longer on
+    the slower modems), then disconnects only if the BBS hasn't.
+    Packet already worked this way.
+  - Packet: if the link is reset in the middle of a session and the
+    BBS starts over, QtC now stops and says so. Before, it read the
+    BBS's fresh login text as the answer to what it had asked, and
+    could report "0 messages" when there were 15. This happens with
+    Direwolf when it first tries AX.25 v2.2; the message tells you the
+    fix: add MAXV22 0 to direwolf.conf. QtSoundModem never does it.
+  - Connecting to VARA, Mercury, Data2G or VardeFM when the modem isn't
+    running no longer ties QtC up. QtC used to retry the modem 12 times,
+    3 seconds apart, and the window froze for the "waiting for the
+    modem to reset" pause. Now it says within a couple of seconds that
+    the modem isn't answering and asks if it is running. The 8-second
+    "waiting for the modem to reset" pause is gone for every modem:
+    tested on air, VARA FM takes a new connection 1-3 seconds after a
+    session, and Mercury, Data2G and VardeFM at once, so Connect is
+    ready straight after a session or a failed call. Disconnect works while connecting: it stops the retries,
+    the reset pause, or the modem's calling (the modem is told to stop),
+    and QtC goes back to idle with no error box.
+  - VARA FM: QtC no longer sends NARROW or WIDE when it connects or
+    when you change the toolbar width. VARA FM refused them ("Modem did
+    not accept 'NARROW'" in Debug on every connect); Narrow / Wide is
+    set in VARA FM itself and must match the BBS.
+  - Status and Debug lines name the modem you're using ("Linked to
+    VardeFM", "Waiting for Mercury to reset...") instead of always
+    saying VARA.
 
 SECURITY
   A review of how QtC handles what a BBS (or anyone on frequency) sends
@@ -190,6 +227,13 @@ FOR DEVELOPERS
   - tests/modem_tune.py: hold a TUNE tone while setting levels.
   - New offline tests: test_vara_cmd_handshake.py, test_vara_profiles.py,
     test_window_sizes.py.
+  - tests/test_vara_signoff.py: the VARA-family sign-off (19 checks).
+  - tests/test_agw_link_reset.py: mid-session packet link reset (9 checks).
+  - tests/test_vara_connect_cancel.py: fast fail, Disconnect while
+    connecting, modem names in messages, per-modem reset pause (30
+    checks).
+  - QTC_MODEM_RESET_WAIT=<seconds> (environment) overrides the reset
+    pause for testing; Debug logs when it is in effect.
 
 ========================================================================
 0.15.0-beta  (2026-10-04)
