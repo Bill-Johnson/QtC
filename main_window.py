@@ -585,6 +585,8 @@ class SessionWorker(QThread):
         if transport == "telnet":
             t = TelnetTransport(e["host"], e["telnet_port"], timeout=30)
             t._log = lambda d, txt: self.sig_log.emit(f"[{d}] {txt.strip()}")
+            # BBS hung up on its own — update the GUI like VARA / AGW do
+            t._on_disconnected_cb = lambda: self.sig_disconnected.emit()
             user_info = {k: self.config["user"].get(k, "")
                          for k in ("name", "qth", "zip", "home_bbs")}
             # This BBS's own login; the password comes from config.json or
@@ -936,10 +938,18 @@ class SessionWorker(QThread):
         if not self.session:
             self.sig_log.emit("[SYS] Not connected — cannot send command")
             return
+        sign_off = cmd.strip().upper() in (
+            "B", "BYE", "LOGOUT", "LOGOFF", "Q", "QUIT")
         try:
+            if sign_off:
+                # Before the send: LinBPQ Telnet hangs up ~60 ms after `b`,
+                # and that must not also be reported as the BBS dropping us.
+                expect = getattr(self.session.transport, "expect_close", None)
+                if expect:
+                    expect()
             self.session._send(cmd)
             # B command — clean up session after RF disconnect
-            if cmd.strip().upper() in ("B", "BYE", "LOGOUT", "LOGOFF", "Q", "QUIT"):
+            if sign_off:
                 import time; time.sleep(0.5)
                 self.session.logout(skip_bye=True)
                 self.session = None

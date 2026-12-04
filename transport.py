@@ -136,6 +136,20 @@ class TelnetTransport:
         # read_until() immediately (e.g. bailing on a slow download) instead
         # of waiting out the multi-minute message timeout.
         self._abort = threading.Event()
+        # The BBS hung up on its own (not after our sign-off). Set by
+        # SessionWorker, like VaraTransport / AGWTransport, so the GUI
+        # goes to Disconnected at once. Without it a LinBPQ Telnet port
+        # with CloseOnDisconnect=1 dropped the socket after `d` on an
+        # ATTACHed port and QtC sat "connected" with nothing behind it
+        # until Bill typed `b` twice (2026-12-03).
+        self._on_disconnected_cb = None
+        self._closing = False   # our own sign-off is in progress
+
+    def expect_close(self):
+        """We are about to sign off: the BBS closing the socket is the
+        answer, not news. Call BEFORE sending `b` — LinBPQ Telnet hangs
+        up ~60 ms after it."""
+        self._closing = True
 
     def set_text_codec(self, codec: str):
         """Select the codec for decoding BBS content. Falls back to utf-8
@@ -196,6 +210,12 @@ class TelnetTransport:
                              >= self.PARTIAL_FLUSH_S)):
                     _emit_line(line_buf.strip())
                     line_buf = ""
+                if not self.connected:
+                    # The socket closed under us. Ours (disconnect() /
+                    # sign-off) is already handled; anything else is the
+                    # BBS hanging up — say so and tell the GUI, once.
+                    self._remote_closed()
+                    return
                 continue
             last_rx = time.monotonic()
             with self._lock:
@@ -205,6 +225,15 @@ class TelnetTransport:
                 continue
             text = chunk.decode(self._text_codec, errors="replace")
             line_buf = _stream_rx_lines(text, line_buf, _emit_line)
+
+    def _remote_closed(self):
+        """Reader thread: the socket closed and we did not close it."""
+        if self._stop_reader.is_set() or self._closing:
+            return
+        if self._log:
+            self._log("SYS", "The BBS closed the connection")
+        if self._on_disconnected_cb:
+            self._on_disconnected_cb()
 
     def connect(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

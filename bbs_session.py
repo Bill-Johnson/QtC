@@ -2081,6 +2081,9 @@ class BBSSession:
         skip_bye=True — omit sending 'b', used when caller already sent it
         (e.g. terminal B command) to avoid double-send echo.
         """
+        expect = getattr(self.transport, "expect_close", None)
+        if expect:
+            expect()   # the BBS hanging up now is our sign-off, not news
         try:
             if not skip_bye:
                 # Never send 'b' into a page menu — BPQ rejects it there,

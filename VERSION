@@ -7,7 +7,7 @@ only place that records what changed and when.
 
 
 ========================================================================
-0.16.0-dev  (2026-12-02)  — development branch, not a release
+0.16.0-dev  (2026-12-03)  — development branch, not a release
 ========================================================================
 
 WHAT THIS IS
@@ -173,6 +173,13 @@ FIXED
   - Status and Debug lines name the modem you're using ("Linked to
     VardeFM", "Waiting for Mercury to reset...") instead of always
     saying VARA.
+  - Telnet: when the BBS hangs up on you, QtC now says "The BBS closed
+    the connection" and shows Disconnected straight away. It used to
+    stay "connected" with nothing behind it, and every command said
+    "Not connected" until you typed b, sometimes twice. Seen after `d`
+    on a port you had ATTACHed to (LinBPQ Telnet ports with
+    CloseOnDisconnect=1) and when LinBPQ itself stopped. Signing off
+    with b still ends with a single Disconnected.
 
 SECURITY
   A review of how QtC handles what a BBS (or anyone on frequency) sends
@@ -232,6 +239,8 @@ FOR DEVELOPERS
   - tests/test_vara_connect_cancel.py: fast fail, Disconnect while
     connecting, modem names in messages, per-modem reset pause (30
     checks).
+  - tests/test_telnet_remote_close.py: the BBS hanging up on a Telnet
+    session, our own sign-off, and our own disconnect (9 checks).
   - QTC_MODEM_RESET_WAIT=<seconds> (environment) overrides the reset
     pause for testing; Debug logs when it is in effect.
 
