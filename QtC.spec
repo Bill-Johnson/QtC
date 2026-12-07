@@ -63,9 +63,9 @@ a = Analysis(
         'PIL',
         # NOT 'email', 'http' or 'urllib': keyring needs them
         # (importlib.metadata, jaraco.context). NOT 'html' either:
-        # main_window.py escapes BBS text with html.escape.
-        'xml',
-        'xmlrpc',
+        # main_window.py escapes BBS text with html.escape. NOT 'xml' or
+        # 'xmlrpc' either: CAT PTT through flrig uses xmlrpc.client,
+        # which needs xml.parsers.expat.
         'test',
         'unittest',
         # Development / QA only — the --test-api control socket and its
