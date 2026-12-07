@@ -1,14 +1,32 @@
 # QtC.spec — PyInstaller build spec for QtC Windows exe
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
-# Usage (run from the directory containing your .py files and qtc_icon.ico):
-#   pyinstaller QtC.spec
+# Usage (run from the repo folder, in PowerShell — see BUILD_WINDOWS.md):
+#   py -3.13 -m PyInstaller --clean --noconfirm QtC.spec
+# Since 0.16.0 this spec is the same on every branch (main, dev, windows).
 #
 # Output: dist\QtC\QtC.exe  (one-folder build)
 # Zip dist\QtC\ and upload as QtC-X.Y.Z-beta-windows.zip to GitHub Releases.
 
 import sys
+import importlib.util
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+
+# Stop here if a module QtC needs is missing from the Python running this
+# build. PyInstaller itself only WARNS about a missing hidden import and
+# still makes an exe, which then fails at run time (no PTT, no keyring).
+# Usual cause: two Pythons on the PC, and pip installed into the other one.
+_needed = ['PyQt6', 'serial', 'keyring']
+if sys.platform == 'win32':
+    _needed.append('win32ctypes')       # keyring's Windows backend
+_missing = [m for m in _needed if importlib.util.find_spec(m) is None]
+if _missing:
+    raise SystemExit(
+        '\n*** QtC build stopped: not installed in this Python: '
+        + ', '.join(_missing)
+        + '\n*** This Python: ' + sys.executable
+        + '\n*** Fix:  "' + sys.executable + '" -m pip install '
+          'pyinstaller pillow pyqt6 pyserial keyring\n')
 
 block_cipher = None
 

@@ -4,7 +4,7 @@
 #   or:  powershell -ExecutionPolicy Bypass -File install.ps1
 
 $ErrorActionPreference = "Stop"
-$VERSION = "0.15.0-beta"
+$VERSION = "0.16.0-beta"
 $INSTALL_DIR = "$env:APPDATA\qtc"
 $BACKUP_CONFIG = "$env:USERPROFILE\qtc_config_backup.json"
 $BACKUP_DB     = "$env:USERPROFILE\qtc_messages_backup.db"
@@ -75,9 +75,23 @@ try {
     & $pyCmd -m pip install --user pyserial
 }
 
+# Optional: lets Settings > App keep Telnet passwords in Windows
+# Credential Manager. QtC runs fine without it (the box is greyed out).
+Write-Host "Checking keyring (optional)..." -NoNewline
+$null = & $pyCmd -c "import keyring" 2>&1
+if ($LASTEXITCODE -eq 0) {
+    Write-Host " OK" -ForegroundColor Green
+} else {
+    Write-Host " installing..." -ForegroundColor Yellow
+    & $pyCmd -m pip install --user keyring 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "  keyring not installed (optional) - QtC works without it." -ForegroundColor Yellow
+    }
+}
+
 # --- 3. Verify all source files match version ---
 Write-Host "Verifying version headers..."
-$files = @("main_window.py","bbs_session.py","transport.py","database.py","ptt.py")
+$files = @("main_window.py","bbs_session.py","transport.py","database.py","ptt.py","credentials.py")
 foreach ($f in $files) {
     if (-not (Test-Path $f)) {
         Write-Host "  ERROR: $f not found in current directory." -ForegroundColor Red

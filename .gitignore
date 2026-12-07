@@ -48,4 +48,18 @@ test_*.py
 !tests/
 !tests/test_*.py
 !tests/run_all.py
+
+# Private — NEVER on GitHub (Bill, 2026-11-29). Claude Code notes and
+# skills, QA plans and on-air logs, demo/import files, backups. The
+# pre-push hook (.git/hooks/pre-push) refuses a push that carries any of
+# these, or private text such as LAN addresses or logins.
 CLAUDE.md
+.claude/
+qa_tests/
+presentation/
+*.imp
+*.bak
+*.bak-*
+config.json.*
+window_state.json
+qtc.lock
