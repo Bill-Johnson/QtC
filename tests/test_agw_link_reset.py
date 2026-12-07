@@ -53,6 +53,10 @@ check("reset: message names MAXV22 0 and direwolf.conf",
       "MAXV22 0" in msg and "direwolf.conf" in msg)
 check("reset: message names the BBS", "N0BBS-1" in msg)
 check("reset: link marked down", not a.connected)
+for _ in range(40):                  # the hang-up runs on its own thread
+    if a.sent:
+        break
+    time.sleep(0.05)
 check("reset: QtC sends a disconnect ('d') to end the BBS's new session",
       a.sent == ["d"])
 check("reset: remote-disconnect callback fired once", a.cb == 1)
@@ -71,6 +75,26 @@ a._closing = True
 a._handle_frame("C", "N0BBS-1", "N0CALL", CONN)
 check("CONNECTED while closing: no reset message, no 'd', no callback",
       a._lost_reason is None and a.sent == [] and a.cb == 0)
+
+# 4. After a reset QtC keeps the socket until the modem confirms its 'd'
+#    (2026-12-04: it used to sleep 0.5 s and close from the reader thread,
+#    where the confirmation could never be received).
+a = make()
+a._handle_frame("C", "N0BBS-1", "N0CALL", CONN)
+for _ in range(40):
+    if a.sent:
+        break
+    time.sleep(0.05)
+time.sleep(0.6)                      # longer than the old 0.5 s guess
+check("reset: socket still open while waiting for the modem's 'd'",
+      not a._sock_gone)
+a._handle_frame("d", "N0BBS-1", "N0CALL", b"*** DISCONNECTED From Station N0BBS-1\r")
+for _ in range(40):
+    if a._sock_gone:
+        break
+    time.sleep(0.05)
+check("reset: closes as soon as the modem confirms", a._sock_gone)
+check("reset: GUI told once, not again on the confirmation", a.cb == 1)
 
 print()
 print("FAILURES: none" if not fails else f"FAILURES: {len(fails)}")

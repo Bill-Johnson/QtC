@@ -1,4 +1,4 @@
-# QtC v0.15.0-beta — bbs_session.py  (built 2026-11-23)
+# QtC v0.16.0-dev — bbs_session.py  (built 2026-12-06)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -83,7 +83,14 @@ class YappReceiver:
     81 sentinels on the air. It also cost 81 needless transmissions.
     """
 
-    TIMEOUT = 60   # seconds to wait for any single frame
+    TIMEOUT = 60   # seconds of SILENCE to wait for any single frame
+
+    # Every wait below is silence-based and floored by the transport's
+    # MIN_REPLY_WAIT (120 s on packet, the modem profile's on Mercury
+    # etc.), like every other BBS wait (BBSSession._reply_wait). On a
+    # VARA-type modem the reads also keep going while the modem reports
+    # it is still working, and every transport ends a read the moment the
+    # link is gone. No total-time caps: the modem decides (2026-12-04).
 
     # Largest file QtC will accept over YAPP. YAPP is used over RF, where
     # 10 MB is days of airtime; anything bigger is a fault or an attack.
@@ -102,6 +109,23 @@ class YappReceiver:
         # re-sends its prompt after the second; download_file() needs to
         # know which, or it waits a full silence window for nothing.
         self.close_kind = ""
+        # True once CN went out for a protocol error (not a user abort):
+        # download_file() then drains to the BBS prompt, as for an abort.
+        self.cn_sent = False
+        # Set when the BBS answered at its prompt instead of starting YAPP
+        # ("File x not found"): close_kind "PROMPT", and this holds the
+        # prompt text. The BBS is already back at its command line, so
+        # download_file() must not wait for another prompt (it cost 20 s
+        # every time, R1/R2 2026-12-06).
+        self.prompt_seen = ""
+
+    def _wait(self, secs: float) -> float:
+        """A frame wait, floored by the transport's MIN_REPLY_WAIT."""
+        return max(secs, getattr(self.transport, "MIN_REPLY_WAIT", 0))
+
+    def _read(self, n: int, secs: float) -> bytes:
+        """read_raw_bytes with the floored silence wait."""
+        return self.transport.read_raw_bytes(n, timeout=self._wait(secs))
 
     def _log(self, msg: str):
         if self.log_cb:
@@ -150,43 +174,28 @@ class YappReceiver:
     # Replaced with a watchdog that resets as long as bytes keep arriving.
 
     BLOCK_STALL_TIMEOUT  = 30.0   # give up if no bytes arrive for this long
-    BLOCK_HARD_DEADLINE  = 300.0  # absolute ceiling per block (5 min)
 
     def _read_block_with_watchdog(self, n: int) -> bytes:
-        """Read up to n bytes. Reset the deadline whenever bytes arrive;
-        give up only on a true stall (no bytes for BLOCK_STALL_TIMEOUT)
-        or on the hard ceiling. Returns whatever was actually received —
-        caller checks len(result) vs n."""
-        received = bytearray()
-        hard_end = time.time() + self.BLOCK_HARD_DEADLINE
-        last_progress = time.time()
-        while len(received) < n:
-            now = time.time()
-            if now > hard_end:
-                self._log(
-                    f"YAPP: block hard deadline ({self.BLOCK_HARD_DEADLINE}s) "
-                    f"hit at {len(received)}/{n}")
-                break
-            if now - last_progress > self.BLOCK_STALL_TIMEOUT:
-                self._log(
-                    f"YAPP: block stall — no bytes for "
-                    f"{self.BLOCK_STALL_TIMEOUT}s at {len(received)}/{n}")
-                break
-            want  = n - len(received)
-            chunk = self.transport.read_raw_bytes(want, timeout=2.0)
-            if chunk:
-                received.extend(chunk)
-                last_progress = time.time()
-        return bytes(received)
+        """Read up to n bytes, giving up only on a true stall: no bytes
+        for BLOCK_STALL_TIMEOUT (floored by MIN_REPLY_WAIT; on VARA-type
+        modems extended while the modem is still working). There is no
+        total-time ceiling any more (it was 5 min per block): bytes still
+        arriving mean the link is alive, and a dead link raises from the
+        transport. Returns whatever was received — caller checks
+        len(result) vs n."""
+        stall = self._wait(self.BLOCK_STALL_TIMEOUT)
+        chunk = self.transport.read_raw_bytes(n, timeout=stall)
+        if len(chunk) < n:
+            self._log(f"YAPP: block stall — no bytes for {stall:.0f}s at "
+                      f"{len(chunk)}/{n}")
+        return bytes(chunk)
 
     # ── Abort + wire drain ─────────────────────────────────────────────
-    # Memory: project-yapp-short-block-todo problem #2. Without this, after
-    # an in-flight abort the BBS keeps transmitting the rest of the file
-    # and those bytes leak into the terminal log when set_terminal_mode(True)
-    # re-engages in download_file()'s finally block.
-
-    DRAIN_QUIET_SECS    = 2.0   # consider the wire idle after this long
-    DRAIN_TOTAL_TIMEOUT = 30.0  # cap how long we wait for it to go quiet
+    # Memory: project-yapp-short-block-todo problem #2. Without a drain,
+    # after an abort the BBS keeps transmitting the rest of the file and
+    # those bytes leak into the terminal log when set_terminal_mode(True)
+    # re-engages. download_file() drains to the BBS prompt for both a user
+    # Abort and a protocol-error CN (BBSSession._drain_after_abort).
 
     def _begin_cancel(self, filesize: int, got: int):
         """User pressed Abort. Send CN and then SAY NOTHING MORE.
@@ -233,34 +242,23 @@ class YappReceiver:
         return bool(getattr(self.transport, "abort_requested",
                             lambda: False)())
 
-    def _abort_and_drain(self, reason: str):
-        """Send CN with a short reason, then drain the wire until quiet.
-        Always called BEFORE raising IOError on a mid-transfer abort —
-        leaves the link in a state where download_file()'s finally block
-        finds the BBS prompt quickly instead of swallowing file bytes."""
+    def _abort_and_drain(self, reason: str, filesize: int = 0, got: int = 0):
+        """Send CN with a short reason, then stop transmitting. Always
+        called BEFORE raising IOError on a mid-transfer failure.
+
+        The drain itself is download_file()'s job: it reads until the BBS
+        prompt (BBSSession._drain_after_abort), exactly as after a user
+        Abort. This used to drain here until 2 s of quiet — an ordinary
+        gap between frames at 300 baud (J7, 2026-09-23), so the rest of
+        the file could arrive as terminal text."""
+        self.cn_sent = True
+        self.aborted_outstanding = max(0, filesize - got)
         try:
             reason_b = reason.encode("ascii", errors="replace")[:200]
             self._send_cn(reason_b)
             self._log(f"YAPP: sent CN — {reason}")
         except Exception as e:
-            self._log(f"YAPP: failed to send CN ({e}) — draining anyway")
-
-        drained = 0
-        quiet_start = None
-        end = time.time() + self.DRAIN_TOTAL_TIMEOUT
-        while time.time() < end:
-            chunk = self.transport.read_raw_bytes(256, timeout=1.0)
-            if chunk:
-                drained += len(chunk)
-                quiet_start = None
-            else:
-                if quiet_start is None:
-                    quiet_start = time.time()
-                elif time.time() - quiet_start >= self.DRAIN_QUIET_SECS:
-                    break
-        self._log(
-            f"YAPP: drained {drained} bytes after abort "
-            f"(quiet={quiet_start is not None})")
+            self._log(f"YAPP: failed to send CN ({e})")
 
     def _hex(self, data: bytes, label: str = ""):
         """Log up to 32 bytes as hex for debugging."""
@@ -283,18 +281,54 @@ class YappReceiver:
         # frame — it is LinBPQ's YAPP version/type byte.
         # Any text before ENQ (BBS echo, status lines) is skipped.
         self._log("YAPP: waiting for ENQ signal from BBS...")
-        deadline = time.time() + self.TIMEOUT
+        # Silence-based: text before ENQ keeps the wait alive. If that
+        # text ends at the BBS prompt, the BBS answered instead of
+        # starting YAPP (no such file, YAPP off) — say so at once rather
+        # than sitting out the silence window.
+        said = bytearray()
+        stats = getattr(self.transport, "rx_stats", None)
+        before = stats() if stats else None
         while True:
-            remaining = deadline - time.time()
-            if remaining <= 0:
+            b = self._read(1, self.TIMEOUT)
+            if not b:
+                if before is not None:
+                    now = stats()
+                    last = (time.strftime("%H:%M:%S",
+                                          time.localtime(now["last"]))
+                            if now["last"] else "never")
+                    self._log(
+                        f"YAPP diag: modem handed QtC "
+                        f"{now['frames'] - before['frames']} data frame(s) / "
+                        f"{now['bytes'] - before['bytes']} byte(s) during "
+                        f"the wait (last data {last}); unread "
+                        f"{now['unread']}; reader alive "
+                        f"{now['reader_alive']}; streaming "
+                        f"{now['streaming']}; linked {now['linked']}")
                 raise IOError(
                     "YAPP: timed out waiting for ENQ — "
                     "BBS may not support YAPP or filename was not found")
-            b = self.transport.read_raw_bytes(1, timeout=min(2.0, remaining))
-            if not b:
+            if b[0] != _YAPP_ENQ:
+                if not said:
+                    # Timestamped in Debug: tells a slow radio link apart
+                    # from QtC sitting on an answer it already has.
+                    self._log("YAPP: BBS reply text arriving (not the "
+                              "file start yet) — reading to its prompt")
+                said.extend(b)
+                if b == b">" and re.search(rb"de\s+\S+>$", bytes(said)):
+                    text = bytes(said).decode("utf-8", errors="replace")
+                    self.prompt_seen = re.search(
+                        r"de\s+\S+>$", text).group(0)
+                    self.close_kind = "PROMPT"
+                    text = re.sub(r"\s*de\s+\S+>$", "", text).strip()
+                    raise IOError(
+                        "YAPP: the BBS did not start a transfer"
+                        + (f" — it said: {text[:120]}" if text else ""))
                 continue
             if b[0] == _YAPP_ENQ:
-                sub_b = self.transport.read_raw_bytes(1, timeout=5.0)
+                if said:
+                    self._log(f"YAPP: ENQ after {len(said)} byte(s) of "
+                              f"BBS text")
+                sub_b = self._read(1, 5.0)
                 subcode = sub_b[0] if sub_b else 0
                 self._log(f"YAPP: ENQ received (subcode=0x{subcode:02x})")
                 self._hex(bytes([_YAPP_ENQ, subcode]), "ENQ+subcode")
@@ -307,25 +341,21 @@ class YappReceiver:
         # ── Step 3: Scan for SOH, then read header ────────────────────
         # After RR the BBS sends [SOH=01][len][filename\0][filesize\0].
         # We always scan for a fresh SOH regardless of the ENQ subcode.
-        deadline = time.time() + self.TIMEOUT
         while True:
-            remaining = deadline - time.time()
-            if remaining <= 0:
-                raise IOError("YAPP: timed out waiting for SOH header after RR")
-            b = self.transport.read_raw_bytes(1, timeout=min(2.0, remaining))
+            b = self._read(1, self.TIMEOUT)
             if not b:
-                continue
+                raise IOError("YAPP: timed out waiting for SOH header after RR")
             if b[0] == _YAPP_SOH:
                 self._log("YAPP: SOH found — reading header")
                 break
 
-        len_b = self.transport.read_raw_bytes(1, timeout=10)
+        len_b = self._read(1, 10)
         self._hex(len_b, "header-len-byte")
         if not len_b:
             raise IOError("YAPP: timeout reading header length byte")
         hlen = len_b[0] or 256
 
-        hdata = self.transport.read_raw_bytes(hlen, timeout=15)
+        hdata = self._read(hlen, 15)
         parts = hdata.split(b'\x00')
         filename = parts[0].decode('ascii', errors='replace').strip()
         try:
@@ -356,9 +386,10 @@ class YappReceiver:
                 self._begin_cancel(filesize, len(received))
                 raise DownloadAborted()
 
-            ft_b = self.transport.read_raw_bytes(1, timeout=self.TIMEOUT)
+            ft_b = self._read(1, self.TIMEOUT)
             if not ft_b:
-                self._abort_and_drain("inter-frame timeout — sender went silent")
+                self._abort_and_drain("inter-frame timeout — sender went silent",
+                                      filesize, len(received))
                 raise IOError("YAPP: timeout waiting for data block or EOT")
             ft = ft_b[0]
 
@@ -386,12 +417,12 @@ class YappReceiver:
                         self._send_nr()
                         break
 
-                    sub_b = self.transport.read_raw_bytes(1, timeout=5.0)
+                    sub_b = self._read(1, 5.0)
                     sub = sub_b[0] if sub_b else 0
                     self._log(f"YAPP: EF (ETX, sub=0x{sub:02x}) — sending AF")
                     self._send_af()
 
-                    nxt_b = self.transport.read_raw_bytes(1, timeout=20.0)
+                    nxt_b = self._read(1, 20.0)
                     if not nxt_b:
                         self._log("YAPP: no follow-up after AF — exiting")
                     else:
@@ -399,7 +430,7 @@ class YappReceiver:
                         self._log(f"YAPP: post-AF byte = 0x{nxt:02x}")
 
                         if nxt == _YAPP_EOT:
-                            sub2_b = self.transport.read_raw_bytes(1, timeout=5.0)
+                            sub2_b = self._read(1, 5.0)
                             sub2 = sub2_b[0] if sub2_b else 0
                             self._log(
                                 f"YAPP: ET (EOT, sub=0x{sub2:02x}) — "
@@ -407,9 +438,9 @@ class YappReceiver:
                             self._send_at()
                             self.close_kind = "ET"
                         elif nxt == _YAPP_SOH:
-                            hlen_b = self.transport.read_raw_bytes(1, timeout=10)
+                            hlen_b = self._read(1, 10)
                             hlen = (hlen_b[0] if hlen_b else 0) or 256
-                            hdata = self.transport.read_raw_bytes(hlen, timeout=15)
+                            hdata = self._read(hlen, 15)
                             self._hex(bytes([_YAPP_SOH, hlen]) + hdata,
                                       "post-AF HD")
                             parts = hdata.split(b'\x00')
@@ -447,16 +478,18 @@ class YappReceiver:
                 break
 
             elif ft == _YAPP_STX:
-                blen_b = self.transport.read_raw_bytes(1, timeout=10)
+                blen_b = self._read(1, 10)
                 if not blen_b:
-                    self._abort_and_drain("timeout reading block length")
+                    self._abort_and_drain("timeout reading block length",
+                                          filesize, len(received))
                     raise IOError("YAPP: timeout reading block length")
                 blen = blen_b[0] or 256
 
                 block = self._read_block_with_watchdog(blen)
                 if len(block) < blen:
                     self._abort_and_drain(
-                        f"short block ({len(block)}/{blen}) — link too slow")
+                        f"short block ({len(block)}/{blen}) — link stalled",
+                        filesize, len(received))
                     raise IOError(
                         f"YAPP: short block (expected {blen}, got {len(block)})")
 
@@ -495,10 +528,9 @@ class YappReceiver:
                 # into the terminal, answer with CA as the RFC requires,
                 # then give up.
                 reason = b""
-                rlen_b = self.transport.read_raw_bytes(1, timeout=2.0)
+                rlen_b = self._read(1, 2.0)
                 if rlen_b and rlen_b[0]:
-                    reason = self.transport.read_raw_bytes(
-                        rlen_b[0], timeout=5.0)
+                    reason = self._read(rlen_b[0], 5.0)
                 try:
                     self._send_ca()
                     self._log("YAPP: remote sent CN — answered CA")
@@ -510,7 +542,7 @@ class YappReceiver:
 
             elif ft == _YAPP_ENQ:
                 # Re-ENQ mid-transfer — consume the companion byte and re-send RR
-                self.transport.read_raw_bytes(1, timeout=2.0)
+                self._read(1, 2.0)
                 self._send_rr()
 
             else:
@@ -736,6 +768,14 @@ def parse_message_list(raw_text: str) -> List[BBSMessage]:
 # BBS Session
 # ─────────────────────────────────────────────
 
+class SendAbandoned(ConnectionError):
+    """A message send stopped at a point where the BBS might be holding a
+    half-entered message, so QtC hung up instead of typing anything more:
+    LinBPQ has no cancel once it is taking message text, and dropping the
+    link makes it throw the message away. The caller treats it as a lost
+    link; the message stays in the Outbox."""
+
+
 class DownloadAborted(Exception):
     """Raised inside the download path when the user aborts a transfer.
     Caught by download_messages, which then sends 'A' to the BBS and
@@ -777,6 +817,12 @@ class BBSSession:
     LOGIN_QUIET_SECS = 60
     LOGIN_NUDGE_SECS = 20
     TELNET_NUDGE_SECS = 3
+    # Telnet login, after the password: how long the server must stay
+    # silent before QtC decides it has landed at the Node (which says
+    # nothing after its welcome) and types `bbs`. A port that drops users
+    # straight into the BBS ends this wait at the BBS prompt instead, with
+    # no timer. Silence is the only "done" a Node landing ever gives.
+    TELNET_LANDING_QUIET_SECS = 2
 
     def __init__(self, transport, mycall: str, password: str = "",
                  telnet_user=None, user_info: dict = None):
@@ -799,6 +845,9 @@ class BBSSession:
         # this class reads them, so an attribute sweep that only looks for
         # self.<name> will call them dead. They are not (2026-09-23).
         self.new_user          = False            # set True if BBS prompts registration
+        # Why the last connect_and_login() failed, when QtC knows better
+        # than the generic "check callsign" (read by main_window).
+        self.login_error       = None
         self.page_length       = 0                # lines per page; 0 = paging off
         self._rf_connected_cb  = None             # called when RF link is up
         self.session_log: List[str] = []
@@ -1112,6 +1161,7 @@ class BBSSession:
         from transport import VaraTransport, AGWTransport
         # Fresh link — nothing is parked, whatever the last session did.
         self.at_page_prompt = False
+        self.login_error = None
         if isinstance(self.transport, (VaraTransport, AGWTransport)):
             return self._rf_login()
         return self._telnet_login()
@@ -1171,6 +1221,11 @@ class BBSSession:
         self._log("SYS",
             f"BBS prompt picked up from the terminal: {self.PROMPT_BBS!r}")
 
+    def _link_up(self) -> bool:
+        """The transport's own word on the link: the socket or modem knows
+        when it dropped, so no wait should outlast that."""
+        return getattr(self.transport, "connected", True) is not False
+
     def _await_bbs_prompt(self, quiet: float, nudge: float) -> str:
         """Read until the real BBS prompt (de CALL>, or a bare '>' on its
         own line) or a registration prompt arrives, or `quiet` seconds of
@@ -1214,6 +1269,8 @@ class BBSSession:
                     or re.search(r"(^|[\r\n])>\s*$", bbs_response)
                     or self._registration_field(bbs_response)):
                 break
+            if not self._link_up():
+                break        # the far end hung up: nothing more is coming
             if sent_abort:
                 continue
             parked_menu = any(m.lower() in bbs_response.lower()
@@ -1230,6 +1287,16 @@ class BBSSession:
                 last_rx = _time.time()
         return bbs_response
 
+    def _telnet_closed_in_login(self) -> bool:
+        """True (and login_error set) when the BBS has hung up. Checked at
+        every login stage: F18 (2026-12-06) found a hang-up at the
+        username or password prompt still said "check callsign"."""
+        if self._link_up():
+            return False
+        self.login_error = "The BBS closed the connection during login."
+        self._log("SYS", self.login_error)
+        return True
+
     def _telnet_login(self) -> bool:
         """Full LinBPQ telnet login sequence."""
         if not self.telnet_user:
@@ -1245,6 +1312,8 @@ class BBSSession:
         banner, matched = self.transport.read_until_any(
             self.PROMPT_LOGIN_ALT, timeout=10)
         self._log("RX", banner)
+        if self._telnet_closed_in_login():
+            return False
         if not matched:
             self._log("SYS",
                 "WARNING: Did not see a username prompt "
@@ -1258,30 +1327,65 @@ class BBSSession:
         # whatever answered. No prompt = stop here; the caller reports
         # "Login failed" and disconnects.
         pwd_prompt = self._expect(self.PROMPT_PASSWORD, timeout=10)
+        if (self.PROMPT_PASSWORD.lower() not in pwd_prompt.lower()
+                and self._telnet_closed_in_login()):
+            return False
         if self.PROMPT_PASSWORD.lower() not in pwd_prompt.lower():
             self._log("SYS", "Did not see a 'password:' prompt — password "
                              "NOT sent. Check the BBS host and port.")
             return False
         self._send(self.password)
 
-        # Step 3: read the welcome banner
-        welcome = self._expect("commands", timeout=15)
-        self._log("SYS", "Got welcome banner — sending bbs command...")
-
-        # Step 4: send bbs directly
-        self._send("bbs")
-
-        # Step 5: wait for BBS ready prompt
-        # Some nodes send status lines containing '>' before the actual BBS
-        # prompt arrives (e.g. circuit status lines like "Circuit<-->").
-        # We keep reading until we see a line ending in '>' that looks like
-        # a real BBS prompt, with a generous timeout for multi-hop nodes.
-        # A BBS still holding a listing from a dropped session sends only
-        # its SID here, never a '>' — see _await_bbs_prompt. A LAN answers
-        # in well under a second, so a short silence is proof enough.
-        bbs_response = self._await_bbs_prompt(15, self.TELNET_NUDGE_SECS)
+        # Step 3: let the server finish talking before typing anything.
+        # LinBPQ sends its welcome the instant the password is accepted.
+        # On a port whose USER line names an application (APPL=BBS), it
+        # then types `BBS` into the Node for us, and the BBS attaches a
+        # moment later. A `bbs` from QtC that lands in that gap reaches a
+        # BBS session not yet set up, and LinBPQ 6.0.25.36 crashes (SIGSEGV
+        # in ProcessLine, BBSUtilities.c:12720, 2026-12-03 22:00:10 — a
+        # VARA caller entering the BBS in the same second widened the gap).
+        # A person reads the welcome before typing; QtC now does too. The
+        # BBS prompt ends this wait the moment it arrives. A Node landing
+        # says nothing after its welcome, so there only silence ends it.
+        # The quiet clock starts once the server has answered the password
+        # (its first line), so a slow Internet hop can't run it out first.
+        landing = self.transport.read_until("\n", timeout=15)
+        if self._link_up():
+            landing += self._await_bbs_prompt(
+                self.TELNET_LANDING_QUIET_SECS, self.TELNET_NUDGE_SECS)
         if not getattr(self.transport, "_terminal_mode", False):
-            self._log("RX", bbs_response)
+            self._log("RX", landing)
+        if self._telnet_closed_in_login():
+            return False
+
+        if self._registration_field(landing):
+            # Landed straight in the BBS as a new user: it is asking for a
+            # name, and `bbs` would be taken as the answer.
+            bbs_response = landing
+        else:
+            # Step 4: `bbs` — always (Bill, 2026-11-29): QtC can't know in
+            # advance where a sysop lands Telnet users. Already in the BBS,
+            # it draws one harmless "Invalid Command".
+            in_bbs = bool(re.search(r"de\s+\S+>", landing, re.IGNORECASE))
+            self._log("SYS", "Got the BBS prompt — sending bbs command..."
+                      if in_bbs else
+                      "Node is waiting — sending bbs command...")
+            self._send("bbs")
+
+            # Step 5: wait for BBS ready prompt
+            # Some nodes send status lines containing '>' before the actual
+            # BBS prompt arrives (e.g. circuit status lines like
+            # "Circuit<-->"). We keep reading until we see a line ending in
+            # '>' that looks like a real BBS prompt, with a generous timeout
+            # for multi-hop nodes. A BBS still holding a listing from a
+            # dropped session sends only its SID here, never a '>' — see
+            # _await_bbs_prompt. A LAN answers in well under a second, so a
+            # short silence is proof enough.
+            bbs_response = self._await_bbs_prompt(15, self.TELNET_NUDGE_SECS)
+            if not getattr(self.transport, "_terminal_mode", False):
+                self._log("RX", bbs_response)
+            if self._telnet_closed_in_login():
+                return False
 
         # Drain any additional lines that arrive after the first '>'
         # (node status, BBS banner, etc.) — keep reading until quiet
@@ -1859,14 +1963,26 @@ class BBSSession:
         # packets — "Enter\r\n" arrives first, "Title (only):" arrives next.
         # Waiting for "itle" (substring of "Title") catches the second packet
         # and ensures we have the complete prompt before sending the title.
-        title_response = self._expect("itle", timeout=30)
+        # The BBS's own answer ends this wait: the title prompt, or its
+        # command prompt when it refused the SP/SB (unknown call, bad
+        # category...). Silence alone ends it only when nothing comes.
+        title_response, got = self.transport.read_until_any(
+            ["itle", self.PROMPT_BBS], timeout=self._reply_wait(30))
+        self._log("RX", title_response)
 
-        if "itle" not in title_response.lower():
-            # Timed out — send bare Enter to cancel at title prompt and recover
+        if got != "itle":
+            if got:
+                # Refused, and already back at its prompt: nothing to undo.
+                self._log("SYS", "Send FAILED: the BBS refused the "
+                                 f"{cmd.split()[0].upper()} command")
+                return False
+            # Nothing at all. If the title prompt is late, LinBPQ takes a
+            # bare Enter at it as "*** Message Cancelled"; at the command
+            # prompt it is harmless.
             self._log("SYS",
                 f"Send FAILED: no title prompt received — got {title_response!r}")
             self.transport.send("")
-            time.sleep(0.5)
+            self._expect(self.PROMPT_BBS, timeout=30)
             return False
 
         # 2. Send title/subject
@@ -1874,8 +1990,24 @@ class BBSSession:
             subject = "...."
         self._send(subject)
 
-        # 3. Wait for body prompt
-        self._expect("essage", timeout=30)
+        # 3. Wait for body prompt. Never send the body without it: typing
+        # ahead talks over a half-duplex link, and if the prompt never
+        # comes the BBS's state is unknown. LinBPQ has no way to cancel
+        # once it is taking message text (only /EX, which SAVES it), so
+        # hang up without a word — it then drops the half-entered message.
+        body_prompt = self._expect("essage", timeout=30)
+        if "essage" not in body_prompt.lower():
+            self._log("SYS",
+                "Send stopped: the BBS never asked for the message text. "
+                "Hanging up without typing anything, so the BBS throws the "
+                "half-entered message away. It stays in your Outbox.")
+            try:
+                self.transport.disconnect()
+            except Exception:
+                pass
+            raise SendAbandoned(
+                f"No message-text prompt from the BBS — hung up. The "
+                f"message to {to_call} stays in the Outbox.")
 
         # 3. Send body lines then /EX — log TX lines for terminal display.
         # wrap_body() enforces the 72-column packet convention; see its
@@ -1951,6 +2083,10 @@ class BBSSession:
         Returns list of (category, count) tuples e.g.
         [('ALL', 3), ('BDN', 2), ('EWN', 2)].
         LinBPQ LC output looks like: "ALL    3  BDN    2  EWN    2".
+
+        Returns None when the BBS never finished its answer (Cancel /
+        Abort, or a timeout): that is "don't know", not "no categories",
+        and the caller must keep what it already has.
         """
         self._send("lc")
         raw, state = self._expect_paged(self.PROMPT_BBS, timeout=30,
@@ -1958,6 +2094,9 @@ class BBSSession:
         if state == "paged":
             self.end_listing()
         self._log("SYS", f"LC response: {raw.strip()!r}")
+        if state not in ("prompt", "paged"):
+            self._log("SYS", f"LC not answered ({state}) — no category list")
+            return None
         pairs = re.findall(r'\b([A-Z][A-Z0-9]+)\s+(\d+)\b', raw)
         skip = {"BBS", "DE", "OK", "TNX", "NIL", "NO", "YES"}
         return [(cat, int(n)) for cat, n in pairs if cat not in skip]
@@ -2306,8 +2445,9 @@ class BBSSession:
             # the same way it does for any other command — without this the
             # user sees the download succeed but no prompt afterwards and
             # can't tell whether the BBS is hung or idle.
-            if aborted:
-                # Cancelled: the BBS may still have kilobytes queued.
+            if aborted or getattr(receiver, "cn_sent", False):
+                # Cancelled (by the user, or CN after a protocol error):
+                # the BBS may still have kilobytes queued.
                 # Wait for its prompt with terminal mode still OFF, so the
                 # backlog is swallowed instead of printed (J7, 2026-09-23).
                 try:
@@ -2316,6 +2456,11 @@ class BBSSession:
                 except Exception as e:
                     self._log("SYS", f"Drain after abort failed: {e}")
                 tail = ""
+            elif getattr(receiver, "close_kind", "") == "PROMPT":
+                # The BBS answered with text and its prompt instead of a
+                # file; the receiver already read that prompt. Show it
+                # and hand back at once.
+                tail = receiver.prompt_seen
             elif getattr(receiver, "close_kind", "") == "ET":
                 # Clean RFC close. LinBPQ goes straight back to its
                 # command line and does NOT repeat "de N0CALL>" — F2 re-run,

@@ -68,6 +68,8 @@ class Stub:
         self.sent_ids = []
         self._mc_session_owned = mail_call
         self._login_only_connect = False
+        self._auto_run_active = False   # sections 1-8 test the button itself
+        self._lc_refresh = None
         self._sr_active = False
         self._pending_summary = None
         self._pending_outbox = False
@@ -257,6 +259,40 @@ for tk in TRANSPORTS:
     expect(not any([s._sr_active, s._pending_outbox, s._pending_summary,
                     s._send_total, s._send_current, s._send_done]),
            f"{tk}: disconnect leaves no session state behind")
+
+# ═══ 9. Send / Receive while QtC is driving the session (2026-12-06) ═
+# A Mail view Connect / Mail-Call / Refresh now run checks mail and hangs
+# up by itself. A press during it used to start a second LM beside the
+# connect's own (G4, Telnet: lm sent twice; with new mail, every message
+# would have been read twice on the air). Now: ignored, logged, nothing
+# transmitted. A Terminal / Debug connect is unchanged.
+import inspect
+for tk in TRANSPORTS:
+    for origin in ("mail", "terminal", "debug"):
+        for mc in (False, True):
+            s = Stub(tk, origin, outbox=1, mail_call=mc)
+            s._login_only_connect = (origin != "mail") and not mc
+            s._auto_run_active = not s._login_only_connect
+            s._lc_refresh = None
+            s._on_send_receive()
+            if s._auto_run_active:
+                expect(not s.tx and s.mail_checks == 0,
+                       f"{tk}/{origin}/mc={mc}: QtC-driven press sends nothing")
+                expect(not s._sr_active,
+                       f"{tk}/{origin}/mc={mc}: no S/R flag left behind")
+                expect(any("press ignored" in x for x in s.logged),
+                       f"{tk}/{origin}/mc={mc}: ignored press is logged")
+            else:
+                expect(len(s.tx) == 1,
+                       f"{tk}/{origin}: Terminal-driven press still sends")
+FakeTimer.fired = []
+src = inspect.getsource(MW._on_connect)
+expect("self._auto_run_active    = not self._login_only_connect" in src,
+       "Connect sets the QtC-driving flag from the view decision")
+expect(src.count("self._auto_run_active    = True") == 1,
+       "Refresh now's LC-only connect sets the QtC-driving flag")
+expect("self._auto_run_active = False" in inspect.getsource(MW._on_disconnected),
+       "Disconnect clears the QtC-driving flag")
 
 print(f"{checks - len(findings)}/{checks} checks passed")
 if findings:

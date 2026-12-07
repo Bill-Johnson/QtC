@@ -14,6 +14,8 @@ Checks:
   * BBS doesn't hang up: DISCONNECT goes out after BUFFER 0 + hangup_wait
   * a slow TX buffer is waited out before the hang-up window starts
   * a modem that never reports BUFFER still gets its DISCONNECT
+  * a BUFFER 0 from before `b` doesn't count: a modem that reports
+    BUFFER is waited on even when it is slower than the 3 s grace
   * a DISCONNECTED outside sign-off is still a lost link (callback fires)
   * every profile carries a hangup_wait
 """
@@ -43,6 +45,7 @@ class SignoffModem:
         self.bbs_hangs_up = bbs_hangs_up
         self.cmd_lines = []          # (time, line) from QtC
         self.buffer_zero_at = None
+        self.report_delay = 0        # s before the modem reports a send
         self.cmd = None
         self.ls = []
         for _ in range(2):
@@ -107,6 +110,7 @@ class SignoffModem:
             threading.Thread(target=self._on_data, daemon=True).start()
 
     def _on_data(self):
+        time.sleep(self.report_delay)
         if self.buffer_hold is not None:
             self._send_cmd(b"BUFFER 3\r")
             time.sleep(self.buffer_hold)
@@ -214,6 +218,27 @@ check("no BUFFER reports: after the drain grace + window "
       f"({(d[0] - sent_at) if d else -1:.1f} s >= "
       f"{VaraTransport.TX_DRAIN_GRACE_SECS + 0.5:.1f} s)",
       bool(d) and d[0] - sent_at >= VaraTransport.TX_DRAIN_GRACE_SECS + 0.4)
+m.close()
+
+# 4b. A BUFFER 0 from an earlier send doesn't count for `b` (2026-12-04)
+m = SignoffModem(buffer_hold=0.3, bbs_hangs_up=None)
+t = make(m, hangup_wait=0.5)
+t.connect()
+t.send("x")
+deadline = time.time() + 3
+while not (t._buffer_seen and t._buffer_empty_since_send) \
+        and time.time() < deadline:
+    time.sleep(0.05)
+m.report_delay = VaraTransport.TX_DRAIN_GRACE_SECS + 1.5
+m.buffer_zero_at = None
+t.send("b")
+t.disconnect()
+d = m.sent("DISCONNECT")
+check("stale BUFFER 0: DISCONNECT only after the modem's BUFFER 0 for `b`",
+      bool(d) and m.buffer_zero_at is not None and d[0] > m.buffer_zero_at)
+check("stale BUFFER 0: and the hang-up window after it",
+      bool(d) and m.buffer_zero_at is not None
+      and d[0] - m.buffer_zero_at >= 0.4)
 m.close()
 
 # 5. DISCONNECTED outside a sign-off is still a lost link

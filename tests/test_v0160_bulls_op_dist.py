@@ -34,6 +34,9 @@ class FakeTransport:
         if p == "itle":   return "Enter Title (only):"
         if p == "essage": return "Enter Message Text (end with /ex or ctrl/z)"
         return "Message: 123 Bid:  123_N0CALL Size: 10\r\nde N0CALL>"
+    def read_until_any(self, markers, timeout=None):
+        # The title prompt is what this BBS always answers SP/SB with.
+        return self.read_until(markers[0], timeout), markers[0]
 
 def first_cmd(to, at, kind):
     t = FakeTransport()
@@ -167,6 +170,48 @@ calls.clear()
 w, got = worker(LCSession(ok=False))
 w._run_connect_lc()
 check("login failure: error, no LC", calls == ["login"] and got["err"], (calls, got["err"]))
+
+# ── C1b. LC with no full answer keeps the saved list (R1 2026-12-06) ─
+class LCNoAnswer(LCSession):
+    def list_categories(self): calls.append("lc"); return None
+
+calls.clear()
+w, got = worker(LCNoAnswer())
+auto = w.config["bulletins"].setdefault("auto_category_update", {})
+auto["known_categories"] = [["ALL", 1], ["WX", 35]]
+auto["last_lc_at"] = "2026-12-01T00:00:00Z"
+_saved = []
+_orig_save = mw.save_config
+mw.save_config = lambda c: _saved.append(1)
+try:
+    w._run_connect_lc()
+finally:
+    mw.save_config = _orig_save
+check("no answer: known list kept",
+      auto["known_categories"] == [["ALL", 1], ["WX", 35]], auto)
+check("no answer: last_lc_at not reset",
+      auto["last_lc_at"] == "2026-12-01T00:00:00Z", auto)
+check("no answer: config not saved", _saved == [], _saved)
+check("no answer: old list handed on, still hangs up",
+      got["ready"] == [[("ALL", 1), ("WX", 35)]] and calls[-1] == "bye",
+      (got["ready"], calls))
+
+# session level: aborted / timed-out LC read -> None; a real empty -> []
+import bbs_session as _bs
+def _lc_with(state, raw):
+    s = _bs.BBSSession.__new__(_bs.BBSSession)
+    s._send = lambda *_: None
+    s._log = lambda *_: None
+    s.end_listing = lambda: None
+    s._expect_paged = lambda *a, **k: (raw, state)
+    return _bs.BBSSession.list_categories(s)
+check("session: abort -> None", _lc_with("abort", "") is None)
+check("session: timeout -> None", _lc_with("timeout", "ALL 1") is None)
+check("session: prompt, none posted -> []",
+      _lc_with("prompt", "\r\nde N0CALL>") == [])
+check("session: prompt -> pairs",
+      _lc_with("prompt", "ALL    1  WX     35 \r\nde N0CALL>")
+      == [("ALL", 1), ("WX", 35)])
 
 # ── C2. MainWindow.bull_refresh_categories dispatch ─────────────────
 def stand_in(connected=False, home_ok=True, btn_enabled=True,

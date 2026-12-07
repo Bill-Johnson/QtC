@@ -7,7 +7,7 @@ only place that records what changed and when.
 
 
 ========================================================================
-0.16.0-dev  (2026-12-03)  — development branch, not a release
+0.16.0-dev  (2026-12-06)  — development branch, not a release
 ========================================================================
 
 WHAT THIS IS
@@ -91,6 +91,29 @@ NEW
     unencrypted, so use a password you don't use anywhere else.
 
 FIXED
+  - Telnet: when the BBS hung up at the username or password prompt,
+    QtC said "Login failed — check callsign and BBS address." It now
+    says "The BBS closed the connection during login." at whatever
+    point it happens, as it already did after the password.
+  - Page limit boxes (Settings > App and each BBS List entry): typing
+    15 gave 150, because 1 jumped to 10 before the 5 was typed, and
+    the Down arrow could not go below 10 to "off". A typed value is now
+    checked when you finish typing (1-9 still become 10), and Down
+    from 10 goes to off.
+  - Switching views while QtC was reading a reply (say Mail -> Terminal
+    during the mail check) lost the part already received: the first
+    page of the LM list never showed in Terminal or Debug. The switch
+    now takes effect once that read is done.
+  - File Download (YAPP) of a file the BBS doesn't have took about 20 s
+    to say so, on every link: QtC had the BBS's answer at once but then
+    waited for a second prompt that never comes. It now reports it
+    straight away and shows the BBS prompt. While it waits, the Terminal
+    now says it is waiting for the BBS's answer, and the Debug view
+    notes when the BBS's reply arrives.
+  - Cancelling Settings > Bulletins > Refresh now just after the
+    category request went out (fast on Telnet) saved an EMPTY category
+    list and reset the refresh timer. A refresh that doesn't get the
+    BBS's full answer now keeps the list you had.
   - Bulletins to a distribution area: QtC dropped what was typed in the
     @ field and sent a plain "sb SITREP". Now To SITREP with USA in the
     @ field sends "sb SITREP@USA", the same as typing SITREP@USA in To.
@@ -127,6 +150,13 @@ FIXED
     connect and then pressing Send / Receive a moment later queued the
     same Outbox message again. Send / Receive now waits for a send that
     is already going out, then does its mail check.
+  - Send / Receive pressed while a Mail view Connect, a Mail-Call or a
+    Refresh now is still running started a second mail check beside it:
+    LM went out twice, and with new mail waiting each message would
+    have been read twice on the air. That run already checks mail and
+    hangs up by itself, so the press is now ignored, with a line in the
+    log saying so. Terminal view sessions are unchanged: Send / Receive
+    is still how you do the mail there.
   - Only one QtC can run at a time on the same data folder. A second
     start says "QtC is already running" and closes before it touches
     anything. A crash or power loss never leaves you locked out. A
@@ -180,6 +210,71 @@ FIXED
     on a port you had ATTACHed to (LinBPQ Telnet ports with
     CloseOnDisconnect=1) and when LinBPQ itself stopped. Signing off
     with b still ends with a single Disconnected.
+  - Telnet login waits for the BBS before typing. On a LinBPQ Telnet
+    port that drops users straight into the BBS, QtC typed `bbs` the
+    instant the welcome showed, before the BBS had set up the session.
+    LinBPQ 6.0.25.36 can crash on that (seen 2026-12-03 when a VARA
+    caller entered the BBS in the same second). QtC now waits for the
+    BBS prompt first, as a person would. On a port that lands at the
+    Node, which says nothing after its welcome, it waits 2 s of quiet.
+    A new user being asked for a name is no longer sent `bbs` as the
+    answer.
+  - Telnet: when the BBS hangs up during login, QtC stops at once and
+    says "Login failed — The BBS closed the connection during login."
+    It used to wait another 18 s on the dead connection, then blame
+    the callsign and BBS address.
+  - VARA HF and VARA FM now let the modem decide, like Mercury, Data2G
+    and VardeFM: a call lasts until VARA itself says CONNECTED or gives
+    up, and replies keep waiting while VARA is still keying, acking or
+    changing speed. QtC used to give up on a call after a fixed 90 s,
+    and on a reply after 15-30 s with no data, even while VARA was
+    still working on the link. VARA's IAMALIVE keep-alive does not
+    count as activity, for any modem.
+  - When the modem program itself stops or crashes (VARA, Mercury,
+    Data2G, VardeFM), QtC now says so at once and shows Disconnected,
+    releasing PTT. It used to think it was still linked, sit out its
+    timers, then try to send into a dead connection, and two of its
+    threads spun at full CPU meanwhile.
+  - Sending a message waits for each BBS prompt before typing. If the
+    BBS refuses the SP/SB, QtC stops there. If the BBS never asks for
+    the message text, QtC hangs up without typing the body (LinBPQ
+    throws a half-entered message away when the link drops; there is
+    no other way to cancel it), and the message stays in the Outbox.
+    On VARA, QtC now waits for the modem to finish sending the body
+    before it starts waiting for "Message nnn saved", as it already
+    did on packet.
+  - YAPP file downloads wait like everything else: every wait has the
+    same floor as a BBS reply (120 s on packet), and on VARA-type modems
+    keeps going while the modem is still working. The 5-minute limit
+    per block is gone; a dropped link still ends the transfer at once.
+    If the BBS answers `yapp` with its prompt instead of a file (no
+    such file), QtC says so at once instead of waiting a minute. After
+    a transfer error QtC now waits for the BBS prompt before carrying
+    on, as it already did after Abort, so the rest of the file can't
+    spill into the terminal on a slow link.
+  - Closing QtC while connected waits for the modem to finish hanging
+    up, however long that modem takes (Mercury can take minutes). It
+    used to give up after 30 s and quit with the link still up. Close
+    a second time to quit at once, as before.
+  - Packet: when Direwolf resets a link, QtC now waits for Direwolf to
+    confirm the BBS's new session is ended before closing, instead of
+    closing half a second after asking.
+  - VARA-type modems: at sign-off QtC waits for the modem to report
+    `b` sent before giving the BBS its chance to hang up. A "buffer
+    empty" left over from earlier no longer counts after 3 s, which
+    could start the hang-up window before `b` had even gone out.
+  - VARA-type modems: setup commands (bandwidth, MYCALL, CONNECT) wait
+    for the modem's OK or WRONG for as long as the modem is still
+    talking, instead of a flat 3 s after which no answer counted as
+    OK. If the modem goes quiet for 10 s, QtC says so in the log and
+    carries on; if the modem closes, QtC stops at once.
+  - Packet (Direwolf / QtSoundModem): a connect attempt now lasts as
+    long as the modem keeps trying, and ends when the modem reports the
+    result. QtC used to give up after a fixed 120 s, which can be
+    shorter than the modem's own retries on a busy channel or at 300
+    baud. While calling, QtC checks every 30 s that the modem still
+    answers (nothing goes on the air) and stops with a clear message if
+    it doesn't. 15 minutes is the outer limit.
 
 SECURITY
   A review of how QtC handles what a BBS (or anyone on frequency) sends

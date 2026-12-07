@@ -1,4 +1,4 @@
-# QtC v0.15.0-beta — transport.py  (built 2026-12-02)
+# QtC v0.16.0-dev — transport.py  (built 2026-12-06)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -145,11 +145,20 @@ class TelnetTransport:
         self._on_disconnected_cb = None
         self._closing = False   # our own sign-off is in progress
 
+    def disconnect_budget_secs(self) -> float:
+        """Longest a clean disconnect() can take: closing a socket."""
+        return 5.0
+
     def expect_close(self):
         """We are about to sign off: the BBS closing the socket is the
         answer, not news. Call BEFORE sending `b` — LinBPQ Telnet hangs
         up ~60 ms after it."""
         self._closing = True
+
+    def _socket_gone(self) -> bool:
+        """The socket has closed (the BBS hung up, or we did): whatever is
+        buffered is all there will ever be. Caller holds self._lock."""
+        return not self.connected
 
     def set_text_codec(self, codec: str):
         """Select the codec for decoding BBS content. Falls back to utf-8
@@ -167,8 +176,21 @@ class TelnetTransport:
         return self._abort.is_set()
 
     def set_terminal_mode(self, enabled: bool):
-        """Toggle [RX] line streaming. Reader thread runs either way."""
+        """Toggle [RX] line streaming. Reader thread runs either way.
+        Called by the session worker: False while it reads a reply itself
+        (it logs that reply whole at the end), True when it is done."""
+        self._auto_hold = not enabled
         self._terminal_mode = enabled
+
+    def set_view_streaming(self, enabled: bool):
+        """The GUI's view switch. While the worker holds streaming off for
+        a read, only remember the wish: flipping it mid-read made the
+        worker skip logging what it had already collected, so the first
+        page of an LM vanished from Terminal and Debug (R3, 2026-12-06).
+        The worker turns streaming back on when its read is done."""
+        self._view_streaming = enabled
+        if not getattr(self, "_auto_hold", False):
+            self._terminal_mode = enabled
 
     def _reader(self):
         """
@@ -352,7 +374,11 @@ class TelnetTransport:
                     result = self._buf[:end]
                     self._buf = self._buf[end:]
                     return result.decode(self._text_codec, errors="replace")
-                if time.time() >= deadline or len(self._buf) >= MAX_RX_BUFFER:
+                # Socket closed: nothing more can arrive, so don't sit out
+                # the silence timer (the 2026-12-03 crash left a login
+                # waiting 18 s on a dead socket). See _socket_gone().
+                if (self._socket_gone() or time.time() >= deadline
+                        or len(self._buf) >= MAX_RX_BUFFER):
                     result = self._buf
                     self._buf = b""
                     return result.decode(self._text_codec, errors="replace")
@@ -405,7 +431,8 @@ class TelnetTransport:
                     self._buf = self._buf[end:]
                     return (result.decode(self._text_codec,
                                           errors="replace"), best[0])
-                if time.time() >= deadline or len(self._buf) >= MAX_RX_BUFFER:
+                if (self._socket_gone() or time.time() >= deadline
+                        or len(self._buf) >= MAX_RX_BUFFER):
                     result = self._buf
                     self._buf = b""
                     return (result.decode(self._text_codec,
@@ -448,7 +475,7 @@ class TelnetTransport:
                     result = self._buf[:n]
                     self._buf = self._buf[n:]
                     return result
-                if time.time() >= deadline:
+                if self._socket_gone() or time.time() >= deadline:
                     result = self._buf
                     self._buf = b""
                     return result
@@ -483,7 +510,12 @@ class TelnetTransport:
 #                    line (PTT, BUSY, MODE, BUFFER...) counts as "still
 #                    working": it restarts the connect wait and keeps
 #                    data-port reads waiting, up to MODEM_ACTIVITY_CAP
-#                    past the last data byte. VARA keeps its fixed clocks.
+#                    past the last data byte. VARA HF/FM too since
+#                    2026-12-04 (Bill: "the modem always knows when it
+#                    connected or dropped, not a timer"): in a session
+#                    VARA reports PTT, BITRATE, SN and BUFFER all the time.
+#                    IAMALIVE never counts - it is a heartbeat, not work
+#                    on our link.
 #   connect_cap      hard limit on a modem_decides CONNECT, for a modem
 #                    that never stops reporting (a busy channel) - Abort
 #                    is not live while connecting.
@@ -515,17 +547,25 @@ class TelnetTransport:
 # about 100 keydowns each end): longest keydown 6 s, typical 2 s; with no
 # answer it gave up by itself in 55 s; DISCONNECT closed in 6-7 s. VardeFM (docs/PROTOCOL.md): connect fails in ~17 s, a
 # burst is at most ~4 s of payload, retries 1.2 s.
+def _is_heartbeat(line: str) -> bool:
+    """A modem's keep-alive (VARA's IAMALIVE): says the modem program is
+    up, nothing about our link, so it never extends a wait."""
+    return line.strip().upper() == "IAMALIVE"
+
+
 VARA_MODEMS = {
     "vara_hf": dict(name="VARA HF", bw=["500", "2300"], bw_default="500",
                     bw_style="hf", experimental=False,
                     connect_timeout=90, min_reply_wait=0,
                     min_nudge_wait=0, disconnect_wait=60,
-                    hangup_wait=10, reset_wait=0, modem_decides=False),
+                    hangup_wait=10, reset_wait=0, modem_decides=True,
+                    connect_cap=900),
     "vara_fm": dict(name="VARA FM", bw=["NARROW", "WIDE"], bw_default="NARROW",
                     bw_style="fm", experimental=False,
                     connect_timeout=90, min_reply_wait=0,
                     min_nudge_wait=0, disconnect_wait=60,
-                    hangup_wait=10, reset_wait=0, modem_decides=False),
+                    hangup_wait=10, reset_wait=0, modem_decides=True,
+                    connect_cap=900),
     "mercury": dict(name="Mercury", bw=["500", "2300"], bw_default="500",
                     bw_style="hf", experimental=True,
                     connect_timeout=330, min_reply_wait=90,
@@ -662,6 +702,7 @@ class VaraTransport:
         self._buffer    = 0             # Bytes in VARA TX queue
         self._last_send = 0.0           # time.time() of the last send()
         self._buffer_empty_since_send = True  # BUFFER 0 seen after it
+        self._buffer_seen = False       # the modem reports BUFFER at all
         self._closing   = False         # our own sign-off is in progress
         # Connect pacing, set by the GUI before connect() (2026-12-02):
         # startup_wait     seconds to let the modem reset after our last
@@ -679,6 +720,10 @@ class VaraTransport:
         self._last_cmd_resp = ""        # Last raw response from cmd port
 
         self._cmd_buf   = b""           # Unprocessed bytes from cmd port
+        # The modem closed its command / data socket (stopped or crashed).
+        # A closed socket is an event, not silence (2026-12-04).
+        self._cmd_eof   = False
+        self._data_eof  = False
         self._data_buf  = b""           # Unprocessed bytes from data port
 
         self._cmd_lock  = threading.Lock()
@@ -755,22 +800,37 @@ class VaraTransport:
         elif upper.startswith(self.RESP_BUSY_OFF):
             self._busy = False
 
-    def _cmd_reply(self, cmd: str, timeout: float = 3.0) -> str:
+    # How long a setup command may go with no word at all from the modem
+    # before QtC carries on without its OK. Any line the modem sends
+    # (PTT, BUFFER, REGISTERED...) shows it is alive and starts this over.
+    CMD_REPLY_SILENCE_SECS = 10.0
+
+    def _cmd_reply(self, cmd: str,
+                   timeout: float = CMD_REPLY_SILENCE_SECS) -> str:
         """Send `cmd` and wait for its OK / WRONG.
 
-        Returns "OK", "WRONG", or "" if no answer came in time. Status
-        lines that arrive meanwhile (PTT, BUSY, REGISTERED, BUFFER...)
-        are logged and handled. A CONNECTED / DISCONNECTED is put back
-        so the connect wait still sees it."""
+        Returns "OK", "WRONG", or "" if no answer came. The wait is on the
+        modem, not a clock: it ends at OK / WRONG, at once if the modem
+        closes its command port, and otherwise only after `timeout` s with
+        no line from the modem at all (any status line starts it over).
+        Until 2026-12-04 it was a flat 3 s and a slow reply was silently
+        taken as accepted. Status lines that arrive meanwhile (PTT, BUSY,
+        REGISTERED, BUFFER...) are logged and handled. A CONNECTED /
+        DISCONNECTED is put back so the connect wait still sees it."""
         self._send_cmd(cmd)
-        deadline = time.time() + timeout
+        last_heard = time.time()
         while True:
-            remaining = deadline - time.time()
+            if self._cmd_eof:
+                return ""
+            remaining = last_heard + timeout - time.time()
             if remaining <= 0:
+                self._emit("SYS", f"No reply from {self.modem_name} to "
+                                  f"'{cmd}' in {int(timeout)} s — carrying on")
                 return ""
             line = self._read_cmd_line(timeout=remaining)
             if not line:
                 continue
+            last_heard = time.time()
             upper = line.upper()
             if upper.startswith((self.RESP_CONNECTED, self.RESP_DISCONNECTED)):
                 self._cmd_buf = line.encode("utf-8") + b"\r" + self._cmd_buf
@@ -837,11 +897,14 @@ class VaraTransport:
                 if chunk:
                     self._cmd_buf += chunk
                 else:
-                    # Remote end closed the connection cleanly
+                    # The modem closed its command port (it stopped or
+                    # crashed). Not the same as a quiet spell: say so.
+                    self._cmd_eof = True
                     return ""
             except socket.timeout:
                 pass
             except OSError:
+                self._cmd_eof = True
                 return ""
 
     def _cmd_monitor(self):
@@ -856,8 +919,12 @@ class VaraTransport:
                 break
             line = self._read_cmd_line(timeout=1.0)
             if not line:
+                if self._cmd_eof:
+                    self._modem_gone()
+                    return
                 continue
-            self._last_modem_activity = time.time()
+            if not _is_heartbeat(line):
+                self._last_modem_activity = time.time()
             self._emit("RX-CMD", line)
             with self._cmd_lock:
                 self._last_cmd_resp = line
@@ -902,6 +969,7 @@ class VaraTransport:
                 elif upper.startswith(self.RESP_BUFFER):
                     try:
                         self._buffer = int(line.split()[1])
+                        self._buffer_seen = True
                         if self._buffer == 0:
                             self._buffer_empty_since_send = True
                     except (IndexError, ValueError):
@@ -912,6 +980,34 @@ class VaraTransport:
                 elif upper == "PTT OFF":
                     if self.ptt:
                         self.ptt.rx()
+
+    def _modem_gone(self):
+        """Command-monitor thread: the modem closed its command port while
+        linked. It has stopped or crashed, so the link is gone too - treat
+        it exactly like DISCONNECTED instead of letting reads run out their
+        silence timers and then send into a dead socket (2026-12-04)."""
+        with self._cmd_lock:
+            if self._stop_evt.is_set():
+                return             # our own disconnect closed it
+            closing = self._closing
+            if not closing:
+                self._lost_reason = (
+                    f"{self.modem_name} closed its connection to QtC — "
+                    f"is it still running? The link to {self.target_call} "
+                    f"is gone")
+            self.connected = False
+            self._stop_evt.set()
+        self._emit("SYS", self._lost_reason if not closing else
+                   f"{self.modem_name} closed its connection to QtC")
+        if self.ptt:
+            self.ptt.rx()
+            try:
+                self.ptt.close()
+            except Exception:
+                pass
+        if self._on_disconnected_cb and not closing:
+            self._on_disconnected_cb()
+        self._cleanup()
 
     def _data_reader(self):
         """
@@ -961,16 +1057,23 @@ class VaraTransport:
                 self._data_sock.settimeout(0.5)
                 chunk = self._data_sock.recv(4096)
             except socket.timeout:
-                chunk = b""
+                continue
             except OSError:
+                self._data_eof = True
                 break
 
             if not chunk:
-                continue
+                # The modem closed the data port: no more data can come,
+                # so reads stop at once (_link_lost) instead of sitting
+                # out their silence timer. Used to spin here at full CPU.
+                # The command port says whether the link itself is gone.
+                self._data_eof = True
+                break
 
             # Always buffer the bytes — read_until/read_raw_bytes consume from here
             with self._data_lock:
                 self._data_buf = _capped(self._data_buf + chunk)
+                self._note_rx(len(chunk))
 
             # Stream to [RX] only when the user is watching (Terminal/Debug view)
             if not self._terminal_mode:
@@ -1011,6 +1114,9 @@ class VaraTransport:
         """
         self._lost_reason = None
         self._closing = False
+        self._cmd_eof = self._data_eof = False
+        self._buffer_seen = False
+        self._buffer_empty_since_send = True
         # 0. Let the modem finish resetting after our last session.
         if self.startup_wait > 0:
             self._emit("SYS", f"Waiting {self.startup_wait:.0f} s for "
@@ -1133,8 +1239,18 @@ class VaraTransport:
                 self._check_cancel()
             line = self._read_cmd_line(timeout=1.0)
             if not line:
+                if self._cmd_eof:
+                    # The modem closed its command port mid-call: it has
+                    # stopped or crashed. Nothing more will come.
+                    if self.ptt:
+                        self.ptt.rx()
+                    self._cleanup()
+                    raise ConnectionError(
+                        f"{self.modem_name} closed its connection to QtC "
+                        f"while calling {self.target_call} — is it still "
+                        f"running?")
                 continue
-            if self.modem_decides:
+            if self.modem_decides and not _is_heartbeat(line):
                 last_act = time.time()
             self._emit("RX-CMD", line)
             upper = line.upper()
@@ -1212,6 +1328,8 @@ class VaraTransport:
             while time.time() < deadline:
                 line = self._read_cmd_line(timeout=1.0)
                 if not line:
+                    if self._cmd_eof:
+                        break    # the modem closed its port: nothing to wait for
                     continue
                 self._emit("RX-CMD", line)
                 upper = line.upper()
@@ -1234,9 +1352,50 @@ class VaraTransport:
         self.connected = False
         self._cleanup()
 
-    # A modem that never reports BUFFER: once this long has passed since
-    # the last send with nothing queued, treat what was sent as gone.
+    # Only for a modem that never reports BUFFER at all (no signal to wait
+    # on): once this long has passed since the last send, treat what was
+    # sent as gone. A modem that does report BUFFER is waited on instead.
     TX_DRAIN_GRACE_SECS = 3.0
+
+    def disconnect_budget_secs(self) -> float:
+        """Longest a clean disconnect() can take, from this modem's own
+        profile: TX drain + the BBS's chance to hang up + the wait for
+        DISCONNECTED (VARA 130 s, Mercury 540 s)."""
+        return 2 * self.disconnect_wait + self.hangup_wait
+
+    def wait_until_sent(self, stall_secs: float = 180, why: str = "") -> bool:
+        """Block until the modem reports BUFFER 0 after our last send:
+        everything we handed it is on the air and acknowledged. The VARA
+        side of AGWTransport.wait_until_sent ('Y' frames).
+
+        Until then the BBS has not seen the end of what we sent, so it
+        can't have answered yet: a reply wait started earlier is timing
+        our own transmission (a long message body at a low VARA rung).
+
+        Ends on the modem's word, never on total time: True at BUFFER 0
+        (or at once for a modem that never reports BUFFER), False if the
+        link drops or the count stops going down for `stall_secs`."""
+        reported, last_change, last_note = None, time.time(), 0.0
+        while self.connected:
+            with self._cmd_lock:
+                if not self._buffer_seen or self._buffer_empty_since_send:
+                    return True
+                left = self._buffer
+            now = time.time()
+            if left != reported:
+                last_change, reported = now, left
+                if now - last_note >= 30:
+                    self._emit("SYS",
+                        f"Waiting for {self.modem_name} to send {left} "
+                        f"byte(s) {why}…".replace("  ", " "))
+                    last_note = now
+            elif now - last_change >= stall_secs:
+                self._emit("SYS",
+                    f"{left} byte(s) still in {self.modem_name}'s buffer — "
+                    f"no progress in {int(stall_secs)} s")
+                return False
+            time.sleep(0.2)
+        return False
 
     def _wait_for_bbs_hangup(self) -> bool:
         """After `b`: wait for the modem to send it (BUFFER 0), then up to
@@ -1244,18 +1403,28 @@ class VaraTransport:
         monitor has then released PTT and closed the sockets. The cmd
         monitor keeps running throughout, so PTT and the CW ID are still
         handled."""
-        drain_end = time.time() + self.disconnect_wait
-        while time.time() < drain_end:
-            if not self.connected:
-                return True
-            with self._cmd_lock:
-                sent = (self._buffer_empty_since_send
-                        or (self._buffer == 0
-                            and time.time() - self._last_send
-                                >= self.TX_DRAIN_GRACE_SECS))
-            if sent:
-                break
-            time.sleep(0.2)
+        # 1. `b` on the air. A modem that reports BUFFER: until it says
+        #    BUFFER 0 after our send (while the count keeps going down;
+        #    disconnect_wait with no progress is the backstop). Until
+        #    2026-12-04 a BUFFER 0 left over from before the send counted
+        #    after 3 s, so the hang-up window could start before the modem
+        #    had even queued `b`. A modem that never reports BUFFER: the
+        #    short grace, as there is nothing else to go on.
+        if self._buffer_seen:
+            self.wait_until_sent(stall_secs=self.disconnect_wait,
+                                 why="before signing off")
+        else:
+            drain_end = time.time() + self.TX_DRAIN_GRACE_SECS
+            while time.time() < drain_end:
+                if not self.connected:
+                    return True
+                with self._cmd_lock:
+                    if (self._buffer_seen
+                            and self._buffer_empty_since_send):
+                        break
+                time.sleep(0.2)
+        if not self.connected:
+            return True
         hang_end = time.time() + self.hangup_wait
         while time.time() < hang_end:
             if not self.connected:
@@ -1299,8 +1468,14 @@ class VaraTransport:
         flush_input() is NOT called here. Callers (mail check, YAPP, etc.)
         decide when to flush. See bbs_session.py docstrings for the
         per-operation ordering rules.
+
+        Called by the session worker; the GUI's view switch uses
+        set_view_streaming() so it can't flip this mid-read.
         """
+        self._auto_hold = not enabled
         self._terminal_mode = enabled
+
+    set_view_streaming = TelnetTransport.set_view_streaming
 
     def send(self, text):
         """Send text over RF via VARA data port."""
@@ -1337,8 +1512,33 @@ class VaraTransport:
         read kept going for a full minute, sent its 'A' nudge, then popped
         "Login failed" over the next session Bill had already started."""
         if self.connected:
+            if self._data_eof:
+                return (f"{self.modem_name} closed its data connection to "
+                        f"QtC — is it still running?")
             return None
         return self._lost_reason or f"Not linked to {self.target_call}"
+
+    def _note_rx(self, n: int):
+        """Reader-side count of data handed over by the modem (caller holds
+        _data_lock). Only for rx_stats()."""
+        self._rx_frames = getattr(self, "_rx_frames", 0) + 1
+        self._rx_bytes  = getattr(self, "_rx_bytes", 0) + n
+        self._rx_last   = time.time()
+
+    def rx_stats(self) -> dict:
+        """What the modem has handed QtC so far, for a diagnostic line when
+        a wait times out (R3 2026-12-06: Direwolf delivered a YAPP refusal
+        that the YAPP wait never saw)."""
+        th = (getattr(self, "_reader_thread", None)
+              or getattr(self, "_data_thread", None))
+        with self._data_lock:
+            return {"frames":  getattr(self, "_rx_frames", 0),
+                    "bytes":   getattr(self, "_rx_bytes", 0),
+                    "last":    getattr(self, "_rx_last", 0.0),
+                    "unread":  len(self._data_buf),
+                    "reader_alive": bool(th and th.is_alive()),
+                    "streaming": bool(self._terminal_mode),
+                    "linked":  bool(getattr(self, "connected", False))}
 
     def peek_input(self) -> str:
         """Everything buffered and not yet read, without consuming it."""
@@ -1365,7 +1565,7 @@ class VaraTransport:
 
     def last_link_activity(self) -> float:
         """time.time() of the last command-port line from a modem_decides
-        modem; 0.0 otherwise (VARA keeps its data-only clocks)."""
+        modem (VARA too since 2026-12-04); 0.0 otherwise."""
         return self._last_modem_activity if self.modem_decides else 0.0
 
     def read_until(self, expected: str, timeout: int = 30) -> str:
@@ -1603,16 +1803,29 @@ class AGWTransport:
         "and the BBS started over, so QtC stopped. If you use Direwolf, "
         "add the line MAXV22 0 to direwolf.conf and restart Direwolf.")
 
+    # The connect wait (2026-12-04, Bill's rule: the modem decides). The
+    # modem ends every failed call itself with a 'd' once its retries run
+    # out (Direwolf: RETRY x FRACK, longer on a busy channel or 300 baud),
+    # so QtC no longer gives up after a fixed 120 s. While the call goes
+    # on, QtC asks the modem for its version ('R', local, nothing on the
+    # air) every CONNECT_PROBE_SECS; a modem that stops answering for
+    # PROBE_REPLY_WAIT is reported as hung. CONNECT_CAP is the outer
+    # backstop only, as VARA's connect_cap.
+    CONNECT_PROBE_SECS = 30
+    PROBE_REPLY_WAIT   = 10
+    CONNECT_CAP        = 900
+
     def __init__(self, host, port, mycall, target_call, radio_port=0,
-                 timeout=120, modem_name="Direwolf", max_frame_data=256):
+                 timeout=CONNECT_CAP, modem_name="Direwolf",
+                 max_frame_data=256):
         self.host        = host
         self.port        = int(port)
         self.mycall      = self._norm_call(mycall)
         self.target_call = self._norm_call(target_call)
         self.radio_port  = int(radio_port)
-        # QtC's own backstop. The modem normally reports a failed connect
-        # first (Direwolf: RETRY x FRACK), so this only fires if it never
-        # answers at all.
+        # QtC's outer backstop for the connect wait (see CONNECT_CAP). The
+        # modem reports a failed connect itself; this only fires if it
+        # keeps answering probes but never ends the call.
         self.timeout     = timeout
         self.modem_name  = modem_name
         # Largest payload QtC puts in one 'D' frame. Direwolf re-splits to
@@ -1640,6 +1853,7 @@ class AGWTransport:
         self._cond       = threading.Condition()
         self._replies    = {}            # 'R' / 'G' / 'Y' -> latest data
         self._link_event = None          # ('C' | 'd', text) of the last link frame
+        self._modem_hung = False         # stopped answering probes while calling
         self._sock_gone  = False         # modem closed the socket, or we did
         self._closing    = False         # our own disconnect is in progress
         self._lost_reason = None         # why the far end or the modem ended it
@@ -1662,12 +1876,15 @@ class AGWTransport:
     clear_abort       = VaraTransport.clear_abort
     abort_requested   = VaraTransport.abort_requested
     set_terminal_mode = VaraTransport.set_terminal_mode
+    set_view_streaming = VaraTransport.set_view_streaming
     flush_input       = VaraTransport.flush_input
     read_until        = VaraTransport.read_until
     read_until_any    = VaraTransport.read_until_any
     read_eager        = VaraTransport.read_eager
     read_all_pending  = VaraTransport.read_all_pending
     read_raw_bytes    = VaraTransport.read_raw_bytes
+    _note_rx          = VaraTransport._note_rx
+    rx_stats          = VaraTransport.rx_stats
     peek_input        = VaraTransport.peek_input
     # The borrowed readers ask these about modem activity. AGW has no
     # such clock (modem_decides stays False), but they must exist: a737367
@@ -1783,6 +2000,7 @@ class AGWTransport:
         if kind == "D":
             with self._data_lock:
                 self._data_buf = _capped(self._data_buf + data)
+                self._note_rx(len(data))
             if self._terminal_mode:
                 self._stream_lines(data)
             else:
@@ -1810,14 +2028,16 @@ class AGWTransport:
                 self._cond.notify_all()
             if reset:
                 self._emit("SYS", self._lost_reason)
-                # End the BBS's new session too, so it doesn't sit idle.
-                try:
-                    self._send_frame("d", call_from=self.mycall,
-                                     call_to=self.remote_call)
-                    time.sleep(0.5)   # let the modem act before we close
-                except ConnectionError:
-                    pass
-                self._drop_link()
+                # End the BBS's new session too, so it doesn't sit idle -
+                # on another thread, so this reader stays free to receive
+                # the modem's 'd' confirming it. It used to send 'd', sleep
+                # 0.5 s and close the socket from here, so the confirmation
+                # could never arrive (timing audit, 2026-12-04). The GUI
+                # hears at once: the link it was using is gone now.
+                if self._on_disconnected_cb:
+                    self._on_disconnected_cb()
+                threading.Thread(target=self._end_reset_session,
+                                 daemon=True, name="agw-reset-hangup").start()
         elif kind == "d":
             text = self._frame_text(data)
             self._emit("RX-CMD", text)
@@ -1870,6 +2090,25 @@ class AGWTransport:
         if unsolicited:
             self._emit("SYS", self._lost_reason)
             self._drop_link()
+
+    def _end_reset_session(self):
+        """After a link reset (see the 'C' handler): ask the modem to end
+        the BBS's fresh session and wait for its 'd' confirmation - the
+        modem's word, not a sleep - then tear down. Not on the reader
+        thread: the reader has to be running to receive that 'd'."""
+        with self._cond:
+            self._link_event = None
+        try:
+            self._send_frame("d", call_from=self.mycall,
+                             call_to=self.remote_call)
+            if self._wait_link_event(self.DISC_CONFIRM_WAIT) is None:
+                self._emit("SYS",
+                    f"No disconnect confirmation from {self.modem_name} "
+                    f"— closing anyway")
+        except ConnectionError:
+            pass
+        self._stop_evt.set()
+        self._cleanup()          # the GUI was told when the reset came in
 
     def _drop_link(self):
         """Tear down after the far end or the modem ended the link.
@@ -1935,7 +2174,7 @@ class AGWTransport:
         self._emit("SYS",
             f"Waiting for {self.modem_name} connection to {self.target_call}…")
 
-        event = self._wait_link_event(self.timeout)
+        event = self._wait_for_call_result()
         if event and event[0] == "C":
             self._emit("SYS",
                 f"{self.modem_name} connected to {self.remote_call}")
@@ -1952,18 +2191,71 @@ class AGWTransport:
             raise ConnectionError(
                 f"{self.modem_name} closed the connection while connecting "
                 f"to {self.target_call}")
+        if self._modem_hung:
+            self._cancel_call()
+            raise ConnectionError(
+                f"{self.modem_name} stopped answering QtC while calling "
+                f"{self.target_call} — is it still running?")
         # Our own backstop fired — cancel the attempt so the modem stops
         # calling on the air.
+        self._cancel_call()
+        raise ConnectionError(
+            f"Timed out waiting for {self.modem_name} connection to "
+            f"{self.target_call} after {int(self.timeout)} s")
+
+    def _cancel_call(self):
+        """Ask the modem to stop a call still in progress."""
         self._closing = True
         try:
             self._send_frame("d", call_from=self.mycall,
                              call_to=self.target_call)
             self._wait_link_event(10)
-        except ConnectionError:
+        except (ConnectionError, OSError):
             pass
-        raise ConnectionError(
-            f"Timed out waiting for {self.modem_name} connection to "
-            f"{self.target_call}")
+
+    def _wait_for_call_result(self):
+        """Wait for the modem's 'C' (connected) or 'd' (failed) after our
+        'C'. Returns the event, or None if the socket closed, the modem
+        stopped answering probes (_modem_hung), or CONNECT_CAP passed."""
+        self._modem_hung = False
+        start = time.time()
+        last_note = start
+        while True:
+            remaining = start + self.timeout - time.time()
+            if remaining <= 0:
+                return None
+            event = self._wait_link_event(
+                min(self.CONNECT_PROBE_SECS, remaining))
+            if event is not None or self._sock_gone:
+                return event
+            # Still calling. Is the modem itself still there?
+            with self._cond:
+                self._replies.pop("R", None)
+            try:
+                self._send_frame("R")
+            except (ConnectionError, OSError):
+                return None
+            if self._wait_reply("R", self.PROBE_REPLY_WAIT) is None:
+                with self._cond:
+                    if self._link_event is not None or self._sock_gone:
+                        return self._link_event
+                self._modem_hung = True
+                return None
+            now = time.time()
+            if now - last_note >= 60:
+                self._emit("SYS",
+                    f"Still calling {self.target_call} — {self.modem_name} "
+                    f"is still trying ({int(now - start)} s)")
+                last_note = now
+
+    DISC_CONFIRM_WAIT = 60   # for the modem's 'd' after ours
+
+    def disconnect_budget_secs(self) -> float:
+        """Longest a clean disconnect() normally takes: a TX drain that
+        stops moving for 60 s, the BBS's chance to hang up, and the wait
+        for the modem's DISC confirmation. (A drain that keeps moving can
+        run longer - that is the link working, not stuck.)"""
+        return 60 + self.HANGUP_WAIT_SECS + self.DISC_CONFIRM_WAIT
 
     def _wait_for_tx_drain(self, limit_secs: float = 60):
         """Poll 'Y' until nothing is queued or unacknowledged on the link,
@@ -2107,7 +2399,7 @@ class AGWTransport:
                 self._emit("TX-CMD", f"DISCONNECT {self.remote_call}")
                 self._send_frame("d", call_from=self.mycall,
                                  call_to=self.remote_call)
-                if self._wait_link_event(60) is None:
+                if self._wait_link_event(self.DISC_CONFIRM_WAIT) is None:
                     self._emit("SYS",
                         f"No disconnect confirmation from {self.modem_name} "
                         f"— closing anyway")
@@ -2121,9 +2413,13 @@ class AGWTransport:
         self._closing = True
         if self.sock and self.connected:
             try:
+                with self._cond:
+                    self._link_event = None
                 self._send_frame("d", call_from=self.mycall,
                                  call_to=self.remote_call)
-                time.sleep(0.5)   # let the modem act before the socket closes
+                # Keep the socket until the modem confirms with its own
+                # 'd' (it has put the DISC on the air), not a 0.5 s guess.
+                self._wait_link_event(self.DISC_CONFIRM_WAIT)
             except ConnectionError:
                 pass
         self._cleanup()

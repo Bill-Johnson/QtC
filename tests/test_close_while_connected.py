@@ -2,7 +2,8 @@
 
 Calls the real MainWindow.closeEvent unbound on a stand-in. The first
 close while a session exists must NOT accept: it asks the worker to
-disconnect and closes when sig_disconnected arrives (or after the cap).
+disconnect and closes when sig_disconnected arrives (or after a backstop
+sized from the modem's own longest disconnect, 2026-12-04).
 A second close, or a close with no session, goes straight through.
 """
 import os, sys, types
@@ -34,7 +35,8 @@ class Sig:
 def stub(session=True):
     s = types.SimpleNamespace()
     s.calls = []
-    s.CLOSE_DISCONNECT_CAP_MS = MW.CLOSE_DISCONNECT_CAP_MS
+    s.CLOSE_BACKSTOP_MARGIN_S = MW.CLOSE_BACKSTOP_MARGIN_S
+    s._close_backstop_ms = lambda: MW._close_backstop_ms(s)
     s.worker = types.SimpleNamespace(
         session=object() if session else None,
         sig_disconnected=Sig(),
@@ -75,6 +77,23 @@ check("...without a disconnect", "disconnect" not in s.calls)
 s = stub(); s.worker = None; e = Event()
 MW.closeEvent(s, e)
 check("close with no worker is accepted", e.state == "accepted")
+
+# ── Backstop follows the modem, never shorter than its own disconnect ─
+from transport import VaraTransport, VARA_MODEMS, TelnetTransport
+def backstop_for(t):
+    s = stub()
+    s.worker.session = types.SimpleNamespace(transport=t)
+    return MW._close_backstop_ms(s) / 1000
+for key in ("vara_hf", "vara_fm", "mercury", "data2g", "vardefm"):
+    t = VaraTransport("127.0.0.1", 1, 2, "N0CALL", "N0BBS",
+                      profile=VARA_MODEMS[key])
+    p = VARA_MODEMS[key]
+    own = 2 * p["disconnect_wait"] + p["hangup_wait"]
+    check(f"{key}: backstop ({backstop_for(t):.0f} s) outlasts its own "
+          f"disconnect ({own} s)", backstop_for(t) > own)
+check("Telnet: backstop is short",
+      backstop_for(TelnetTransport("h", 1)) <= 90)
+check("old flat 30 s cap is gone", not hasattr(MW, "CLOSE_DISCONNECT_CAP_MS"))
 
 print(f"\n{total - fails}/{total} passed")
 sys.exit(1 if fails else 0)

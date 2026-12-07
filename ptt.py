@@ -1,4 +1,4 @@
-# QtC v0.16.0-dev — ptt.py  (built 2026-11-26)
+# QtC v0.16.0-dev — ptt.py  (built 2026-12-06)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -434,7 +434,9 @@ class FlrigPTT(_NetPTT):
         self._proxy = None
 
     def _connect(self):
-        import xmlrpc.client
+        # Talks only to the user's own flrig at the host/port they set;
+        # Python's expat (3.7.1+) already refuses entity-expansion bombs.
+        import xmlrpc.client  # nosec B411
 
         class _T(xmlrpc.client.Transport):
             def make_connection(self, host):

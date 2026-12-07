@@ -1,4 +1,4 @@
-# QtC v0.16.0-dev — main_window.py  (built 2026-12-02)
+# QtC v0.16.0-dev — main_window.py  (built 2026-12-06)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -59,7 +59,7 @@ def vara_modem_names(config: dict = None, extra: str = "") -> list:
 
 
 AGW_DEFAULT_PORT = 8000   # Direwolf and QtSoundModem both default here
-from bbs_session import BBSSession, BBSMailSummary, DownloadAborted
+from bbs_session import BBSSession, BBSMailSummary, DownloadAborted, SendAbandoned
 
 from database import MessageDatabase, ContactsDB
 import credentials
@@ -173,6 +173,50 @@ def short_local_time(ts) -> str:
         return raw[:16]
     from datetime import timezone
     return utc.replace(tzinfo=timezone.utc).astimezone().strftime("%d-%b %H:%M")
+
+
+class PageLimitSpin(QSpinBox):
+    """The OP page-limit box (Settings > App and each BBS List entry):
+    0 = off, otherwise BBSSession.PAGE_MIN (10, LinBPQ's floor) to 255.
+
+    The value is checked when typing is finished, not per keystroke.
+    Snapping on every keystroke turned a typed "15" into 150 (the "1"
+    became 10, then the "5" was added) — D5, 2026-12-06. The arrows
+    step 0 <-> PAGE_MIN directly, so Down from 10 reaches off instead
+    of snapping back up from 9."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setRange(0, 255)
+        self.setKeyboardTracking(False)
+        self.setSuffix(" lines")
+        self.setFixedWidth(100)            # room for "255 lines"
+        self.valueChanged.connect(self._snap)
+
+    @staticmethod
+    def snap(v: int) -> int:
+        from bbs_session import BBSSession
+        return BBSSession.PAGE_MIN if 0 < v < BBSSession.PAGE_MIN else v
+
+    def _snap(self, v):
+        if self.snap(v) != v:
+            self.setValue(self.snap(v))
+
+    def stepBy(self, steps):
+        from bbs_session import BBSSession
+        v = self.value()
+        if steps > 0 and v == 0:
+            self.setValue(BBSSession.PAGE_MIN)
+        elif steps < 0 and v <= BBSSession.PAGE_MIN:
+            self.setValue(0)
+        else:
+            super().stepBy(steps)
+
+    def value(self) -> int:
+        # A value typed and not yet committed (OK clicked straight from
+        # the box) still goes through the same check.
+        self.interpretText()
+        return self.snap(super().value())
 
 
 def entry_page_limit(cfg: dict, entry: dict) -> int:
@@ -815,6 +859,13 @@ class SessionWorker(QThread):
             "[SYS] Terminal connect — from here nothing is sent or read "
             "until you type it")
 
+    def _login_failed_text(self) -> str:
+        """The session's own reason when it has one (e.g. the BBS hung up
+        mid-login), else the generic hint."""
+        why = getattr(self.session, "login_error", None)
+        return (f"Login failed — {why}" if why else
+                "Login failed — check callsign and BBS address.")
+
     def _run_connect_lc(self):
         """Bulletins → Refresh now when nothing is connected (Bill,
         2026-11-29): connect to the Home BBS, log in, send LC, hang up.
@@ -825,7 +876,7 @@ class SessionWorker(QThread):
         are answered by connect_and_login exactly as on a normal connect."""
         self.session = self._make_session()
         if not self.session.connect_and_login():
-            self.sig_error.emit("Login failed — check callsign and BBS address.")
+            self.sig_error.emit(self._login_failed_text())
             return
         self.sig_connected.emit()
         if self.session.new_user:
@@ -846,7 +897,7 @@ class SessionWorker(QThread):
             self._run_terminal_connect()
             return
         if not self.session.connect_and_login():
-            self.sig_error.emit("Login failed — check callsign and BBS address.")
+            self.sig_error.emit(self._login_failed_text())
             return
         self.sig_connected.emit()
 
@@ -1005,14 +1056,29 @@ class SessionWorker(QThread):
                   index: int = 1, total: int = 1):
         # Emitted here, before a byte goes out, so "Sending 2 of 3" means
         # the one on the air right now.
+        if self.session is None:
+            # An earlier send in this batch hung up (SendAbandoned): the
+            # rest wait in the Outbox. _on_disconnected already reset the
+            # batch, so no result is owed.
+            self.sig_log.emit(
+                f"[SYS] Not connected — message to {to_call} stays in the Outbox")
+            return
         self.sig_progress.emit("sending", index, total, f"to {to_call}")
         if hasattr(self.session.transport, "set_terminal_mode"):
             self.session.transport.set_terminal_mode(False)
         self.session.transport.flush_input()
         try:
             ok = self.session.send_message(to_call, subject, body, msg_type, at_bbs)
+        except SendAbandoned as e:
+            # QtC hung up mid-send on purpose; report it like a lost link.
+            self.session = None
+            self.sig_log.emit(f"[SYS] {e}")
+            self.sig_send_result.emit(False, to_call)
+            self.sig_disconnected.emit()
+            return
         finally:
-            if hasattr(self.session.transport, "set_terminal_mode"):
+            if self.session and hasattr(self.session.transport,
+                                        "set_terminal_mode"):
                 self.session.transport.set_terminal_mode(True)
         self.sig_send_result.emit(ok, to_call)
 
@@ -1247,6 +1313,19 @@ class SessionWorker(QThread):
         bull_cfg  = self.config.setdefault("bulletins", {})
         auto_cfg  = bull_cfg.setdefault("auto_category_update", {})
         prev      = auto_cfg.get("known_categories") or []
+
+        if categories is None:
+            # Cancelled or timed out before the BBS finished answering LC.
+            # Keep the saved list and last_lc_at as they were: an empty
+            # save here wiped the list and reset the 10-day timer
+            # (R1, 2026-12-06). Hand the old list on so callers still
+            # finish (dialog button, any post-LC step).
+            self.sig_log.emit("[SYS] Category list not updated — LC got "
+                              "no full answer; keeping the saved list")
+            old = [tuple(c) for c in prev
+                   if isinstance(c, (list, tuple)) and len(c) == 2]
+            self.sig_categories_ready.emit(old, open_dialog)
+            return
         prev_names = {c[0] if isinstance(c, (list, tuple)) else c
                       for c in prev}
         mycall    = self.config.get("user", {}).get(
@@ -4554,11 +4633,8 @@ class SettingsDialog(_RememberSize, QDialog):
         # sends before it stops and waits for us. Low is good RF manners:
         # it stops a month of daily bulletins arriving as one enormous
         # uninterruptible listing that ties up the frequency.
-        self.spin_page_limit = QSpinBox()
-        self.spin_page_limit.setRange(0, 255)
+        self.spin_page_limit = PageLimitSpin()
         self.spin_page_limit.setValue(int(a.get("page_limit", 20)))
-        self.spin_page_limit.setFixedWidth(100)   # room for "255 lines"
-        self.spin_page_limit.setSuffix(" lines")
         self.spin_page_limit.setToolTip(
             "The page limit a NEW BBS List entry starts with. Each BBS\n"
             "has its own (BBS List → Edit → Page limit); changing this\n"
@@ -4567,13 +4643,9 @@ class SettingsDialog(_RememberSize, QDialog):
             f"LinBPQ refuses anything from 1 to "
             f"{BBSSession.PAGE_MIN - 1} — it wants "
             f"{BBSSession.PAGE_MIN} or more.")
-        # 1–9 is a value LinBPQ answers with "Page Length n is too short",
-        # and the spinner used to offer them (Bill, 2026-09-23: "OP 10 is
-        # the shortest you can pick"). Snap up rather than refuse to type:
-        # 0 still means no paging.
-        self.spin_page_limit.valueChanged.connect(
-            lambda v: self.spin_page_limit.setValue(BBSSession.PAGE_MIN)
-            if 0 < v < BBSSession.PAGE_MIN else None)
+        # 1–9 is a value LinBPQ answers with "Page Length n is too short"
+        # (Bill, 2026-09-23: "OP 10 is the shortest you can pick").
+        # PageLimitSpin snaps them up when typing ends; 0 = no paging.
         page_row = QHBoxLayout()
         page_row.addWidget(self.spin_page_limit)
         page_row.addStretch()
@@ -4881,12 +4953,9 @@ class _BBSEntryDialog(_RememberSize, QDialog):
         self.e_notes    = QLineEdit(e.get("notes", ""))
         # Page limit (OP) for this BBS — 0.16. Same rules as the old
         # global spinner: 0 = no paging, 1-9 snap up to PAGE_MIN.
-        self.spin_page_limit = QSpinBox()
-        self.spin_page_limit.setRange(0, 255)
+        self.spin_page_limit = PageLimitSpin()
         self.spin_page_limit.setValue(
             entry_page_limit({"app": {"page_limit": default_page_limit}}, e))
-        self.spin_page_limit.setFixedWidth(100)   # room for "255 lines"
-        self.spin_page_limit.setSuffix(" lines")
         self.spin_page_limit.setSpecialValueText("off")
         self._default_page_limit = default_page_limit
         self.spin_page_limit.setToolTip(
@@ -4903,9 +4972,6 @@ class _BBSEntryDialog(_RememberSize, QDialog):
                                else self.spin_page_limit.value())
         if e.get("transport") == "telnet":
             self.spin_page_limit.setEnabled(False)   # see _on_transport_changed
-        self.spin_page_limit.valueChanged.connect(
-            lambda v: self.spin_page_limit.setValue(BBSSession.PAGE_MIN)
-            if 0 < v < BBSSession.PAGE_MIN else None)
 
         form.addRow("Name:",      self.e_name)
         form.addRow("Callsign:",  self.e_callsign)
@@ -5568,6 +5634,10 @@ class MainWindow(QMainWindow):
         # the Bulletins tab quietly believing it was never connected.
         self._logged_in = False
         self._login_only_connect = False   # last Connect was from Terminal/Debug
+        # QtC is driving this session (Mail view run, Mail-Call, Refresh
+        # now) from Connect until the link drops. Send / Receive is
+        # refused while it is set — see _on_send_receive.
+        self._auto_run_active = False
         self._sr_active       = False   # a Send / Receive round trip is running
         self._sending_batch   = False   # an Outbox batch is going out now
         self._pending_outbox  = False   # outbox ready, waiting for Mail view switch
@@ -6498,6 +6568,7 @@ class MainWindow(QMainWindow):
             # is showing. The worker never asks for the mail run.
             self._lc_only_pending    = False
             self._login_only_connect = False
+            self._auto_run_active    = True
             self.debug_view.append(
                 "[SYS] Connect from Settings → Bulletins → Refresh now — "
                 "category list (LC) only, then hang up\n", "#8888ff")
@@ -6507,6 +6578,7 @@ class MainWindow(QMainWindow):
         # Connecting from Terminal / Debug view is a dumb terminal. Decided
         # here, at Connect — switching views afterwards doesn't change it.
         self._login_only_connect = self._hands_on_view()
+        self._auto_run_active    = not self._login_only_connect
         # Record the decision, not just the view: this one line explains
         # everything the session does or doesn't do afterwards, however the
         # views get switched later (Bill, 2026-09-20).
@@ -6543,7 +6615,9 @@ class MainWindow(QMainWindow):
         """Enable/disable background data streaming on the active transport."""
         if self.worker and self.worker.session:
             t = self.worker.session.transport
-            if hasattr(t, "set_terminal_mode"):
+            if hasattr(t, "set_view_streaming"):
+                t.set_view_streaming(enabled)
+            elif hasattr(t, "set_terminal_mode"):
                 t.set_terminal_mode(enabled)
 
     def _apply_text_codec(self, codec: str):
@@ -6819,6 +6893,7 @@ class MainWindow(QMainWindow):
         # A link that drops mid Send / Receive must not leave the flag set,
         # or the next one would be refused as "already running".
         self._sr_active       = False
+        self._auto_run_active = False
         self._sending_batch   = False
         self._prog_bar.setVisible(False)
         self._prog_detail.setVisible(False)
@@ -6963,7 +7038,11 @@ class MainWindow(QMainWindow):
                 return
 
         self.terminal.append(
-            f"\n[YAPP] Requesting '{filename}'…\n", "#00ccff")
+            f"\n[YAPP] Asking the BBS for '{filename}' — waiting for its "
+            f"answer. Over radio this can take a while; nothing shows here "
+            f"until the file starts or the BBS says why not.\n", "#00ccff")
+        self._set_status(f"Waiting for the BBS to send {filename}…",
+                         connected=True)
         self.btn_abort.setEnabled(False)
         self.btn_abort.setToolTip(self._ABORT_TIP_YAPP)
         self.worker.do_yapp_download(filename, save_dir)
@@ -7642,6 +7721,25 @@ class MainWindow(QMainWindow):
         if not (self.worker and self.worker.session):
             QMessageBox.warning(self, "Not Connected",
                 "Connect to a BBS first, then press Send / Receive.")
+            return
+        if self._auto_run_active:
+            # QtC is already driving this session: a Mail view Connect, a
+            # Mail-Call or a Refresh now checks mail (or fetches LC) and
+            # hangs up by itself, so the press has nothing left to do.
+            # Letting it through ran a SECOND LM beside the connect's own
+            # and mixed up their results (2026-12-06, G4): the connect's
+            # LM was taken as the button's, a hang-up got queued, and with
+            # new mail both results would have downloaded it — every
+            # message read twice on the air. Ignore it, and say so.
+            who = ("Mail-Call" if self._mc_session_owned else
+                   "Refresh now" if self._lc_refresh is not None else
+                   "Connect")
+            what = ("fetching the category list" if who == "Refresh now"
+                    else "checking mail")
+            busy = f"[S/R] {who} is already {what} — press ignored"
+            self.terminal.append("\n" + busy + "\n", "#ffaa55")
+            self.debug_view.append(busy + "\n", "#ffaa55")
+            self._set_status(f"{who} is already {what}…", connected=True)
             return
         if self._sr_active:
             # Log it, don't just flash the status bar. A press that is
@@ -8584,10 +8682,18 @@ class MainWindow(QMainWindow):
             color = "#888888"
         self.conn_light.setStyleSheet(f"color:{color}; font-size:18px;")
 
-    # How long a close may wait for a clean hang-up before quitting anyway.
-    # AGW waits up to HANGUP_WAIT_SECS (10) for the BBS's DISC; VARA HF's
-    # own DISCONNECT handshake can take 10-20 s.
-    CLOSE_DISCONNECT_CAP_MS = 30000
+    # A close while linked quits when the worker reports Disconnected -
+    # the modem's word, not a clock (2026-12-04). The backstop only covers
+    # a worker that never comes back: the transport's own longest clean
+    # disconnect plus this margin. It was a flat 30 s, shorter than VARA's
+    # (130 s) or Mercury's (540 s) own disconnect, so QtC could exit with
+    # the link still up - the D9 problem again.
+    CLOSE_BACKSTOP_MARGIN_S = 60
+
+    def _close_backstop_ms(self) -> int:
+        t = getattr(self.worker.session, "transport", None)
+        budget = getattr(t, "disconnect_budget_secs", lambda: 30.0)()
+        return int((budget + self.CLOSE_BACKSTOP_MARGIN_S) * 1000)
 
     def closeEvent(self, event):
         # Closing while linked: hang up FIRST, then close. Waiting only 2 s
@@ -8607,8 +8713,8 @@ class MainWindow(QMainWindow):
             self.debug_view.append(note, "#888888")
             self.worker.sig_disconnected.connect(
                 lambda: QTimer.singleShot(0, self.close))
+            QTimer.singleShot(self._close_backstop_ms(), self.close)
             self.worker.do_disconnect()
-            QTimer.singleShot(self.CLOSE_DISCONNECT_CAP_MS, self.close)
             return
         # Remember sizes. Never let this stop QtC from closing.
         try:

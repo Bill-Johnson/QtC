@@ -5,13 +5,16 @@ ABORTed at a fixed 90 s while Data2G was keying up and listening. For the
 experimental modems (profile modem_decides=True) the modem's own
 DISCONNECTED ends a call or a session; QtC's clocks only restart while the
 modem reports activity (PTT, BUSY, MODE...) on its command port, with an
-outer cap for a modem that never goes quiet. VARA keeps its fixed clocks.
+outer cap for a modem that never goes quiet. VARA HF/FM joined them on
+2026-12-04 (Bill: "the modem always knows when it connected or dropped,
+not a timer"). IAMALIVE is a heartbeat and never counts as activity.
 
 Checks:
-  * profiles: VARA modem_decides False, Data2G / Mercury / VardeFM True
+  * profiles: modem_decides True for VARA HF/FM, Data2G, Mercury, VardeFM
   * connect: a retrying modem that gives up itself -> "station not
     responding" (the modem's verdict), not QtC's "Timed out"
-  * connect: the same chatter does NOT keep VARA waiting past its timeout
+  * connect: VARA waits for its own DISCONNECTED the same way
+  * connect: IAMALIVE alone does not keep a call waiting
   * connect: a silent modem still times out (and gets ABORT)
   * connect: connect_cap stops a modem that never stops reporting
   * reads: modem activity keeps a read waiting for late data; VARA
@@ -37,9 +40,11 @@ def check(name, cond, detail=""):
 class ChattyModem:
     """Answers OK to setup commands. On CONNECT it reports PTT/BUSY every
     `every` s (None = says nothing), and after `give_up` s sends
-    DISCONNECTED (None = never)."""
-    def __init__(self, every=0.3, give_up=None):
+    DISCONNECTED (None = never). `chatter` replaces the PTT/BUSY cycle."""
+    def __init__(self, every=0.3, give_up=None, chatter=None):
         self.every, self.give_up = every, give_up
+        self.chatter = chatter or [b"PTT ON\r", b"PTT OFF\r", b"BUSY ON\r",
+                                   b"BUSY OFF\r"]
         self.lines = []
         self.stop = threading.Event()
         self.ls = []
@@ -74,8 +79,7 @@ class ChattyModem:
                 c.sendall(b"PTT OFF\rDISCONNECTED\r")
                 return
             if self.every is not None:
-                c.sendall([b"PTT ON\r", b"PTT OFF\r", b"BUSY ON\r",
-                           b"BUSY OFF\r"][n % 4])
+                c.sendall(self.chatter[n % len(self.chatter)])
                 n += 1
                 time.sleep(self.every)
             else:
@@ -129,10 +133,7 @@ def try_connect(t):
 
 
 # 1. Profiles
-for k in ("vara_hf", "vara_fm"):
-    check(f"{k}: modem_decides off (VARA keeps fixed clocks)",
-          VARA_MODEMS[k]["modem_decides"] is False)
-for k in ("mercury", "data2g", "vardefm"):
+for k in ("vara_hf", "vara_fm", "mercury", "data2g", "vardefm"):
     p = VARA_MODEMS[k]
     check(f"{k}: modem_decides on, with a connect cap",
           p["modem_decides"] is True and p["connect_cap"] >= 600)
@@ -150,15 +151,20 @@ check("Data2G: no ABORT sent - the modem decided",
       not any(ln == b"ABORT" for ln in m.lines))
 m.close()
 
-# 3. VARA: the same chatter does not stretch its fixed timeout
-m = ChattyModem(every=0.3, give_up=None)
-t = VaraTransport("127.0.0.1", m.cmd_port, m.data_port, "N0CALL", "N0BBS-1",
-                  timeout=1.5, bandwidth="500", profile=VARA_MODEMS["vara_hf"])
-t.timeout = 1.5
-t._log = lambda d, s: None
-err, dt = try_connect(t)
-check("VARA: still times out on its fixed clock", "Timed out" in err, err)
-check("VARA: activity did not extend the wait", dt < 4.0, f"{dt:.1f}s")
+# 3. VARA HF: the same chatter now waits for VARA's own verdict
+m = ChattyModem(every=0.3, give_up=3.5)
+err, dt = try_connect(make(m, "vara_hf", timeout=1.5))
+check("VARA: its own DISCONNECTED ends the call, not QtC's clock",
+      "station not responding" in err and "Timed out" not in err, err)
+check("VARA: QtC waited for the modem (> 3 s) instead of 1.5 s",
+      dt >= 3.0, f"{dt:.1f}s")
+m.close()
+
+# 3b. IAMALIVE is only a heartbeat: alone it does not stretch the wait
+m = ChattyModem(every=0.3, give_up=None, chatter=[b"IAMALIVE\r"])
+err, dt = try_connect(make(m, "vara_hf", timeout=1.5))
+check("VARA: IAMALIVE alone does not keep a call waiting",
+      "Timed out" in err and dt < 4.0, f"{err} / {dt:.1f}s")
 m.close()
 
 # 4. Silent modem -> safety net trips and ABORTs
@@ -207,7 +213,7 @@ out, dt = read_case(True, act_for=3, data_at=2.0)
 check("Data2G read: modem activity keeps waiting for a late reply",
       out.endswith(">"), f"{out!r} after {dt:.1f}s")
 out, dt = read_case(False, act_for=3, data_at=2.0)
-check("VARA read: activity ignored, silence timeout as before",
+check("modem_decides off: activity ignored, silence timeout as before",
       out == "" and dt < 1.5, f"{out!r} after {dt:.1f}s")
 out, dt = read_case(True, act_for=10, data_at=None, cap=1.5)
 check("Data2G read: MODEM_ACTIVITY_CAP bounds endless chatter",

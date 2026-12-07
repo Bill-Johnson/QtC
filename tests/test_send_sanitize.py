@@ -43,6 +43,9 @@ class FakeTransport:
         if p == "itle":    return "Enter Title (only):"
         if p == "essage":  return "Enter Message Text (end with /ex or ctrl/z)"
         return "Message: 123 Bid:  123_N0CALL Size: 10\r\nde N0CALL>"
+    def read_until_any(self, markers, timeout=None):
+        # The title prompt is what this BBS always answers SP/SB with.
+        return self.read_until(markers[0], timeout), markers[0]
 
 t = FakeTransport()
 s = bs.BBSSession(t, "N0CALL")
