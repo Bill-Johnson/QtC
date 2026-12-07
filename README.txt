@@ -1,15 +1,113 @@
 QtC — BBS Client for Amateur Radio
-Beta · Linux · Windows 11 · Raspberry Pi
+Development branch "dev" · Linux · Windows 11 · Raspberry Pi
+
+  WARNING: You are on the dev branch. New work for testers and developers
+  lands here first, before a release. It may break, and settings it adds
+  may change. For the stable release use the main branch or the Releases
+  page: https://github.com/Bill-Johnson/QtC/releases
+  There are no downloads for -dev builds — run it from a git clone (see
+  "Get the dev branch" below).
+
+  Right now dev is the same code as the v0.16.0-beta release. Anything
+  newer is listed at the top of the VERSION file.
 
   NOTE: QTC — Q-code for "I have messages for you."
 
 QtC is a modern desktop BBS client for amateur radio operators.
 It connects to LinBPQ / BPQ32 nodes via VARA HF, VARA FM, AX.25 packet
-(through Direwolf or UZ7HO SoundModem / QtSoundModem), and Telnet, and handles
-mail download, bulletin subscriptions, compose, send, address book, and a clean
-three-pane GUI.
+(through Direwolf or UZ7HO SoundModem / QtSoundModem), Telnet, and the
+experimental open-source modems Data2G, Mercury and VardeFM. It handles
+mail download, bulletin subscriptions, compose, send, address book, and a
+clean three-pane GUI.
 
 Developed by Bill Johnson KC9MTP — Valparaiso, Indiana.
+
+New in 0.16.0
+- Refresh now (Settings -> Bulletins) works any time: it connects to your
+  Home BBS, fetches the category list and hangs up
+- Page limit per BBS — slow HF BBSes can page at 20 lines while fast ones
+  send more; Telnet never pages
+- Bulletins to a distribution area — SITREP@USA in To, or To SITREP with
+  USA in the @ field
+- Drafts folder, and Compose checks To / Subject before the window closes
+- Telnet logins per BBS, with an optional system keyring for the passwords
+- CAT PTT for VARA through flrig or Hamlib rigctld — for radios keyed
+  over CAT (X6100, IC-705 ...)
+- Experimental modems — Data2G, Mercury and VardeFM, right beside VARA in
+  the Mode list
+- Remembered window sizes, one copy of QtC at a time, and a round of
+  security fixes
+
+Everything that changed, and when, is in the VERSION file. Upgrading keeps
+all your mail, contacts and settings.
+
+------------------------------------------------------------------------
+
+Get the dev branch (run from a git clone)
+
+You need git, Python 3.10+, PyQt6 and pyserial (and keyring if you want
+the optional password keyring). Nothing is installed system-wide — QtC
+runs from the folder you clone. Note "-b dev" in the clone command:
+without it you get main, the release.
+
+Linux / Raspberry Pi — install what QtC needs (once):
+
+  # Fedora
+  sudo dnf install git python3-pyqt6 python3-pyserial python3-keyring
+  # Ubuntu / Debian / Raspberry Pi OS
+  sudo apt install git python3-pyqt6 python3-pyserial python3-keyring
+
+Clone and run (in a terminal):
+
+  cd ~
+  git clone -b dev https://github.com/Bill-Johnson/QtC.git QtC-dev
+  cd ~/QtC-dev
+  python3 main_window.py
+
+Update to the newest dev code later:
+
+  cd ~/QtC-dev
+  git pull
+  python3 main_window.py
+
+Keep dev testing out of your real mailbox (recommended) — start it with
+its own data folder; your normal QtC data in ~/.local/share/qtc is not
+touched:
+
+  cd ~/QtC-dev
+  XDG_DATA_HOME=~/qtc-dev-data python3 main_window.py
+
+Windows 11:
+1. Install Python 3.12 from python.org — on the first installer screen
+   tick "Add python.exe to PATH".
+2. Install Git for Windows from git-scm.com — the defaults are fine.
+3. Open PowerShell (Start -> type PowerShell). These commands are for
+   PowerShell, not the old Command Prompt:
+
+  cd $HOME
+  git clone -b dev https://github.com/Bill-Johnson/QtC.git QtC-dev
+  cd $HOME\QtC-dev
+  py -m pip install -r requirements.txt
+  py main_window.py
+
+Update later (PowerShell):
+
+  cd $HOME\QtC-dev
+  git pull
+  py main_window.py
+
+Keep dev testing out of your real mailbox (recommended) — in PowerShell
+this gives the dev copy its own data folder for that window only; your
+normal QtC in %APPDATA%\qtc is not touched:
+
+  cd $HOME\QtC-dev
+  $env:APPDATA = "$HOME\qtc-dev-data"
+  py main_window.py
+
+Reporting a problem: open an Issue at
+https://github.com/Bill-Johnson/QtC/issues with your OS, the modem and its
+version, what you did, and the Debug view text (View -> Debug View, or
+F4) around the problem. Please remove passwords before posting.
 
 ------------------------------------------------------------------------
 
@@ -18,13 +116,11 @@ Features
 Transports
 - VARA HF — RF mail and file transfer with busy-channel detection, PTT
   keying, and live link stats (bitrate, SN, bandwidth) in the status bar
-- VARA FM — packet-voice frequencies with NARROW / WIDE bandwidth control;
-  same UI as HF
+- VARA FM — packet-voice frequencies; same UI as HF. Narrow / Wide is set
+  in VARA FM itself
 - AX.25 packet — 300 baud HF and 1200 baud VHF through Direwolf or UZ7HO
-  SoundModem / QtSoundModem, using the modem's AGW port. The modem can run
-  on another computer on your network (many operators keep SoundModem on a
-  separate Windows PC) — set its address in the BBS entry
-- Telnet — LAN / internet nodes for local testing; auto-disconnects after
+  SoundModem / QtSoundModem, using the modem's AGW port
+- Telnet — LAN / internet nodes; auto-disconnects after
   the mail check completes. Each Telnet BBS entry holds its own username
   and password (a login saved in My Station by an older QtC is moved into
   your Telnet entries automatically). With no login saved, connect from
@@ -40,13 +136,20 @@ Transports
   toolbar, the BBS List and the status line, so it is always clear
   which one you are on. A modem only talks to the same modem at the
   other station, not to VARA — so the BBS must run the same modem
-- PTT — for VARA, RTS or DTR via serial port, with both lines set low
-  before QtC opens the port, so opening it does not key the radio;
-  defensive flow-control flags for Digirig / CP2105 setups. Packet and
-  the experimental modems key the radio themselves
-- CAT PTT (new on dev) — for radios keyed over CAT (Xiegu X6100, IC-705
+- Modem on another computer — any modem (VARA HF / FM, Direwolf,
+  SoundModem, Data2G, Mercury, VardeFM) can run on a different computer
+  on your network. Put that computer's address in the BBS entry's Host,
+  for example 192.168.1.50 instead of 127.0.0.1. Many operators keep
+  SoundModem or VARA on a separate Windows PC
+- PTT — RTS or DTR via serial port, with both lines set low before QtC
+  opens the port, so opening it does not key the radio; defensive
+  flow-control flags for Digirig / CP2105 setups. This is mainly for
+  VARA HF / FM, which leave keying to the client. The experimental
+  modems key the radio themselves but can use QtC's PTT instead if you
+  prefer. Packet modems always key the radio themselves
+- CAT PTT — for radios keyed over CAT (Xiegu X6100, IC-705
   and others with a built-in USB sound card), QtC asks flrig or Hamlib
-  rigctld to key the radio when VARA sends PTT ON / OFF. The CAT port
+  rigctld to key the radio when the modem sends PTT ON / OFF. The CAT port
   stays with flrig, so no second serial port is needed. QtC checks the
   radio really unkeyed, and releases PTT itself if it is ever keyed for
   more than 30 seconds without a PTT OFF. See "CAT PTT Setup" below
@@ -120,7 +223,8 @@ Mail-Call !!! — scheduled unattended sessions
 
 YAPP file transfer (RF)
 - Pull files from the BBS files area using the WA7MBL YAPP protocol
-  over VARA HF / FM and AX.25 packet
+  over any RF modem: VARA HF / FM, AX.25 packet, Data2G, Mercury and
+  VardeFM
 - Stall-watchdog tuned for weak HF — no premature aborts at 61 bps
 - A file download cannot be stopped once it starts — the BBS has already
   committed the whole file to the link — so over RF QtC asks before the
@@ -166,15 +270,18 @@ UI / UX
   capturing RF transfer traces. The log is only written when you save
   it, so save before you close QtC
 - Dark mode — full Fusion dark palette, toggled in Settings -> App
-- Remembers your window sizes (new on dev) — the main window, the Mail
-  view dividers, the From / Date / Size column widths (now draggable)
-  and each dialog open the way you last left them. Kept in
-  window_state.json beside config.json
+- Remembers your window sizes — the main window, the Mail view
+  dividers, the From / Date / Size column widths (draggable) and each
+  dialog open the way you last left them. Kept in window_state.json
+  beside config.json
+- One copy at a time — starting QtC while it is already running says so
+  and closes, so two copies can't fight over the radio or the mail
+  database
 - Adjustable message font with live preview
 - Splash screen during launch
 
 Cross-platform
-- Linux, Windows 11, Raspberry Pi OS
+- Linux, Windows 11, Raspberry Pi OS (see the Pi notes below)
 - Windows ships as a standalone .exe — no Python required
 
 ------------------------------------------------------------------------
@@ -187,24 +294,27 @@ Requirements
 - keyring (optional — only for Settings > App "Store Telnet passwords in
   the system keyring"; the installers add it)
 - For VARA: the VARA HF and/or VARA FM modem (registered or trial) — run
-  natively on Windows; run under Wine or Crossover on Linux / Pi — and a
-  VOX, serial (RTS/DTR) or CAT PTT interface — CAT PTT (dev) needs
-  flrig or Hamlib rigctld running
+  natively on Windows; run under Wine or CrossOver on Linux / Pi — and a
+  VOX, serial (RTS/DTR) or CAT PTT interface. CAT PTT needs flrig or
+  Hamlib rigctld running
 - For packet: Direwolf, UZ7HO SoundModem (Windows) or QtSoundModem
   (Linux / Pi)
+- For the experimental modems: Data2G, Mercury or VardeFM, built from
+  each project's source (see dev_notes.txt)
 - USB Soundcard — Signalink, Rigblaster, Digirig
-- A LinBPQ / BPQ32 node to connect to
 
 ------------------------------------------------------------------------
 
-Installation
+Installation (release builds)
 
 Raspberry Pi 4 / 5 (Raspberry Pi OS Bookworm)
 
   Use the 64-bit Raspberry Pi OS. On 32-bit Raspberry Pi OS, PyQt6 is
-  only available as the older apt package (6.4), and QtC 0.16 has not
-  been tested on it. "dpkg --print-architecture" prints arm64 on 64-bit
-  and armhf on 32-bit ("uname -m" alone can say aarch64 on either).
+  only available as the older apt package (6.4), and QtC 0.16.0 has not
+  been tested on it. Not sure which you have? "dpkg --print-architecture"
+  prints arm64 on 64-bit and armhf on 32-bit ("uname -m" alone can say
+  aarch64 on either). QtC 0.16.0 has not been tested on a Pi yet —
+  reports are welcome.
 
   sudo apt install python3-pyqt6 python3-pyserial python3-keyring
   tar -xzf QtC-<version>-beta.tar.gz
@@ -300,10 +410,13 @@ First-Time Setup
 1. Open File -> Settings -> My Station
    Enter callsign, name, QTH, and Home BBS
 2. Go to the BBS List tab — add your BBS with its transport (VARA HF,
-   VARA FM, Direwolf, (Qt)SoundModem, or Telnet; a Telnet BBS gets its
-   username and password here)
-3. Go to the PTT tab — select serial port and signal (RTS recommended for Digirig),
-   or CAT via flrig / rigctld (dev) for a radio keyed over CAT
+   VARA FM, Direwolf, (Qt)SoundModem, Telnet, or an experimental modem).
+   A Telnet BBS gets its username and password here. Each entry also has
+   a Page limit (OP): keep it around 20 on slow HF, raise it (or 0 for
+   off) on fast links
+3. Go to the PTT tab — for VARA, select the serial port and signal (RTS
+   recommended for Digirig), or CAT via flrig / rigctld for a radio
+   keyed over CAT
 4. Close Settings, select your BBS from the dropdown, and click Connect
 5. After your first connect to your Home BBS, open Settings -> Bulletins —
    QtC has already pulled the category list off the node. Tick the ones you
@@ -324,13 +437,16 @@ VARA Setup
 - Set your callsign in VARA to match the callsign in QtC Settings
 - Set VARA's PTT setting to None — QtC keys the radio via RTS/DTR directly,
   or over CAT (see below)
+- VARA FM: pick Narrow or Wide in VARA FM's own settings. VARA FM does
+  not take that from a client, so QtC doesn't send it
 
 ------------------------------------------------------------------------
 
-CAT PTT Setup (dev)
+CAT PTT Setup
 
-For VARA HF / FM with a radio that is keyed over CAT. Packet and the
-experimental modems key the radio themselves, so this is only for VARA.
+For VARA HF / FM with a radio that is keyed over CAT. The experimental
+modems key the radio themselves, but can use this too if you prefer.
+Packet modems always key the radio themselves.
 
 flrig:
 1. Start flrig with the radio connected, and set flrig to key the
@@ -367,7 +483,9 @@ Packet Setup (Direwolf / SoundModem)
   that computer's address on your network
 - Channel is Direwolf's CHANNEL number, or the SoundModem modem (A = 0).
   Leave it at 0 for one radio
-- The modem keys the radio — set PTT in Direwolf or SoundModem, not in QtC
+- The modem keys the radio — set PTT in Direwolf's or SoundModem's own
+  settings. QtC can't key for packet: the AGW port gives it no PTT
+  signal. Leave Settings -> PTT at None
 - Direwolf: put MAXV22 0 in direwolf.conf (then restart Direwolf).
   Without it Direwolf tries AX.25 v2.2 first; most BBSes answer v2.0
   only, and after that fall-back Direwolf can reset the link in the
@@ -382,8 +500,10 @@ Experimental Modems Setup (Data2G, Mercury, VardeFM)
    from the Transport drop-down; Host 127.0.0.1 (or the computer
    running the modem); Command port = the modem's command port (8300
    by default for all three). The data port is always the next number
-2. The modem keys the radio — set PTT in the modem, not in QtC
-   (Settings -> PTT stays None)
+2. PTT — usually the modem keys the radio: set PTT in the modem and
+   leave Settings -> PTT at None. QtC's PTT (RTS / DTR or CAT) also
+   works with these modems if you would rather key from QtC — use one
+   or the other, not both
    - Data2G: its Rig switch must be on for any PTT except VOX — with
      Rig off it never keys, even with RTS selected
    - Mercury: PTT is none unless you start it with
@@ -413,7 +533,9 @@ Data Storage
                 contacts)
   config.json — all settings
 
-Both files are preserved when you reinstall or upgrade.
+Both files are preserved when you reinstall or upgrade. config.json is
+saved safely (a crash can't leave it half written) and the previous copy
+is kept as config.json.bak.
 
 To force a full bulletin re-download:
   sqlite3 ~/.local/share/qtc/data/messages.db \
@@ -427,8 +549,9 @@ Source Files
                     dialogs, Mail-Call scheduler
   bbs_session.py  — BBS login, mail check, message download / send,
                     YAPP file transfer
-  transport.py    — VARA HF, VARA FM, AGW packet (Direwolf / SoundModem),
-                    and Telnet transports (single-reader pattern)
+  transport.py    — VARA HF / FM and the experimental modems, AGW packet
+                    (Direwolf / SoundModem), and Telnet transports
+                    (single-reader pattern)
   ptt.py          — PTT control via serial RTS/DTR, or CAT via flrig /
                     Hamlib rigctld
   credentials.py  — Telnet logins: one per BBS entry, settings file
@@ -442,16 +565,17 @@ Source Files
 
 Known Limitations (Beta)
 
-- No frequency control yet — set frequency manually on your radio (dev
-  has CAT PTT only; tuning the radio to each BBS's frequency is planned)
-- CAT PTT: flrig tested on the air (Xiegu X6100, Windows 11); rigctld
-  has passed offline tests only so far — reports welcome
-- Experimental modems are in testing. Data2G and Mercury have passed
-  full mail sessions on HF; VardeFM has not yet been tested on the air;
-  YAPP file transfer over them is untested
+- No frequency control yet — set the frequency on your radio by hand
+  (CAT is used for PTT only; tuning the radio to each BBS's frequency is
+  planned)
+- Experimental modems: Data2G and Mercury have passed full mail sessions
+  on HF, and VardeFM on FM. Modem73 is not supported (no connected mode
+  yet)
+- CAT PTT: flrig tested on the air on Windows 11 and Linux, rigctld on
+  Linux (Xiegu X6100). Other radios — reports welcome
+- Raspberry Pi: 0.16.0 not yet tested on a Pi; use 64-bit Raspberry Pi OS
 - YAPP upload not yet implemented (download only)
-- YAPP over Telnet is unreliable — RF paths (VARA HF / FM, packet) are
-  the supported transport for file transfer
+- YAPP over Telnet is unreliable — use an RF modem for file transfer
 - A YAPP file download cannot be stopped once it has started
 - Windows exe available as a separate release asset — no Python required
   (see releases page)

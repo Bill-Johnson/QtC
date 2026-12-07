@@ -1,4 +1,4 @@
-# QtC v0.16.0-dev — bbs_session.py  (built 2026-12-06)
+# QtC v0.16.0-beta — bbs_session.py  (built 2026-12-07)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify

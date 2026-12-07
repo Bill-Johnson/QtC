@@ -7,12 +7,11 @@ only place that records what changed and when.
 
 
 ========================================================================
-0.16.0-dev  (2026-12-06)  — development branch, not a release
+0.16.0-beta  (2026-12-07)
 ========================================================================
 
-WHAT THIS IS
-  The public dev branch. Run it from a git clone (see README.md); there
-  are no release downloads for -dev builds. It adds three experimental
+WHAT THIS RELEASE IS
+  The last feature release before v1.0.0. It adds three experimental
   open-source modems that use VARA's control scheme — Mercury, Data2G
   and VardeFM — as drop-down choices right beside VARA, with the fixes
   that made them work. It also adds CAT PTT for VARA, through flrig or
@@ -45,7 +44,7 @@ NEW
     checked and retried, with a warning if the radio still reports TX;
     and QtC releases PTT itself after 30 s keyed without a PTT OFF.
     Test PTT works for both. flrig passed on the air with an X6100 on
-    Windows 11 (key-up about 0.2 s); rigctld so far offline only.
+    Windows 11 and Linux (key-up about 0.2 s); rigctld on Linux.
   - Mercury, Data2G and VardeFM are always in the Mode lists and the
     BBS entry dialog, beside VARA. (Early dev builds hid them behind a
     Settings > App > "Experimental modems" switch, which confused
@@ -125,7 +124,7 @@ FIXED
   - Settings > App: big blank gaps between the notes are gone, and the
     data-directory note sits under its own box.
   - Packet through Direwolf or (Qt)SoundModem stopped working on this
-    dev branch after the "modem decides" change: the first BBS reply
+    dev branch (never in a release) after the "modem decides" change: the first BBS reply
     that took a moment to arrive crashed the session. Fixed.
   - A missing To: callsign closed the Compose window and lost the
     message. To: and Subject: are now checked while the window is

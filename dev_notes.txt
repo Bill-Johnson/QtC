@@ -1,6 +1,6 @@
 QtC dev notes — experimental modems (Mercury, Data2G, VardeFM)
 =====================================================================
-QtC 0.16.0-dev · first on-air results 2026-11-14 · updated 2026-11-15 · branch `dev`
+QtC 0.16.0-beta · first on-air results 2026-11-14 · updated 2026-12-07
 
 These notes are for testers and developers who want to try QtC with the
 new open-source HF/VHF modems. They record what we set up, what we
@@ -17,7 +17,7 @@ https://github.com/Bill-Johnson/QtC/issues
   --------  ---------------  -------------------------------  -----------
   Mercury   VARA TCP         HF, BW500, two stations          PASS
   Data2G    VARA TCP         HF, BW500, two stations          PASS
-  VardeFM   VARA TCP         not yet on the air               untested
+  VardeFM   VARA TCP         VHF FM, two stations (12-06)     PASS
   Modem73   KISS + JSON      not supported (no connected      —
                              mode yet; its ARQ is planned)
 
@@ -58,7 +58,11 @@ https://github.com/Bill-Johnson/QtC/issues
   Host and Command port. VardeFM has no bandwidth choice (its width is
   its own --mode setting), so QtC sends no BW command to it.
 
-  The modem keys the radio. Leave QtC's Settings > PTT at None.
+  Usually the modem keys the radio: set PTT in the modem and leave
+  QtC's Settings > PTT at None. Each modem reports PTT ON / OFF on its
+  command port the way VARA does, so QtC's own PTT (RTS / DTR, or CAT
+  through flrig / rigctld) can key the radio instead if you prefer.
+  Use one or the other, not both.
 
 
 ---------------------------------------------------------------------
@@ -218,7 +222,8 @@ https://github.com/Bill-Johnson/QtC/issues
   - login-nudge floor: QtC sends 'A' to a BBS that goes quiet after its
     banner. On Mercury the banner once arrived in two frames 29 s apart.
   - Mercury's and Data2G's numbers come from the measurements above;
-    VardeFM's from its protocol document until it is tested.
+    VardeFM's from its protocol document; they held up in a full
+    send-and-receive session on VHF FM (2026-12-06).
 
 
 ---------------------------------------------------------------------
@@ -265,16 +270,18 @@ https://github.com/Bill-Johnson/QtC/issues
 8. KNOWN OPEN ITEMS / HELP WANTED
 ---------------------------------------------------------------------
 
-  - VardeFM on the air (VHF/UHF FM) — not yet tested.
-  - A real LinBPQ / BPQ32 BBS on the far end with each modem as its VARA
-    port. Our far end was the test mailbox in section 7. Mercury's docs
+  - A BPQ32 (Windows) BBS on the far end. Since the first tests, Data2G
+    and Mercury have run as VARA ports on a LinBPQ BBS and VardeFM on a
+    second LinBPQ node; BPQ32 has not been tried. Mercury's docs
     describe BPQ32-specific behaviour (scanning, PENDING) worth checking.
-  - YAPP file transfer over these modems — untested; its timeouts were
-    sized for VARA.
+  - YAPP file transfer uses the same path as VARA, so it works over these
+    modems; its timeouts were sized for VARA, so a very slow link may
+    need reports to tune them.
   - Data2G-specific extras (DATA2G ON, CHAT ON for lower latency,
     CLEANTXBUFFER) are not used by QtC yet.
   - CAT / Hamlib keying (radios with built-in sound cards and CAT-only
-    PTT) — the modems support it; QtC leaves keying to them.
+    PTT) — the modems support it themselves, and QtC's CAT PTT (flrig /
+    rigctld) can do it too. Reports with either welcome.
   - Modem73: waiting for its connected (ARQ) mode.
 
   If you test any of these, please open an Issue with: OS, modem and its
