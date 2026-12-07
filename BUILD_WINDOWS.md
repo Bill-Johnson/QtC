@@ -4,7 +4,8 @@
 Builds `QtC.exe` on Windows with PyInstaller, straight from a git clone of
 the repo, and zips it for the GitHub Release.
 
-**Throughout this doc, the build folder is the repo itself: `C:\Ham\QtC\`.**
+**Throughout this doc, the build folder is the repo itself: `C:\Build\QtC\`.**
+Any folder works; if you use another one, read it in place of `C:\Build\QtC\` below.
 Nothing is copied by hand. Every command below shows the folder you must be
 in before running it. Commands are for **PowerShell**.
 
@@ -12,42 +13,56 @@ in before running it. Commands are for **PowerShell**.
 
 ## Prerequisites (one-time setup)
 
-Python 3.10 or newer and Git for Windows, then in PowerShell:
+Python 3.10 or newer and Git for Windows. The release exe is built with
+**Python 3.13**; the commands below say `py -3.13`.
+
+**Use the same Python for every step.** Many PCs have more than one Python
+(another program may have installed its own), and plain `pip` and
+`python` can point at different ones. Then the modules go into one Python
+and the build runs in the other. The `py` launcher, which comes with Python
+for Windows, picks the version by number and avoids that. List what is installed:
 ```
-pip install pyinstaller pillow pyqt6 pyserial
+py -0p
+```
+If you use a version other than 3.13, put its number in place of `3.13` in
+every command below. Then install the build modules into that Python:
+```
+py -3.13 -m pip install pyinstaller pillow pyqt6 pyserial keyring
 ```
 
-If `C:\Ham\QtC\` does not exist yet, clone it and switch to the `windows`
-branch — a fresh clone starts on `main`, which has the wrong `QtC.spec`:
+If `C:\Build\QtC\` does not exist yet, clone it:
 
-**Be at:** `C:\Ham\`
+**Be at:** `C:\Build\` (make the folder first if it isn't there: `mkdir C:\Build`)
 ```
 git clone https://github.com/Bill-Johnson/QtC.git
-cd C:\Ham\QtC
-git checkout windows
+cd C:\Build\QtC
 ```
+
+A fresh clone is on `main`, the latest release. That is the branch to
+build. `dev` (the test snapshot) builds the same way; `windows` is kept
+identical to `main` for older instructions.
 
 ---
 
 ## Step 1 — Get the latest source
 
-**Be at:** `C:\Ham\QtC\`
+**Be at:** `C:\Build\QtC\`
 ```
-git checkout windows
-git pull origin windows
-git branch --show-current
+git checkout main
+git pull origin main
 git status --short
 ```
 
-`git branch --show-current` must print **windows**. `git status --short`
-should print nothing — if it lists changed files, ask before going on.
+`git status --short` should print nothing — if it lists changed files, ask
+before going on.
 
-Check the spec is the windows one:
+Check the spec is a current one (0.16.0 or later):
 ```
 Select-String -Path QtC.spec -SimpleMatch "Bootloader splash intentionally NOT used"
 ```
-If that prints nothing, you are building from the wrong spec — stop and fix
-the branch first. The `main` branch's spec produces a stuck double splash.
+If that prints nothing, the source is older than 0.16.0. Before 0.16.0
+only the `windows` branch had a working spec: `main`'s gave a stuck
+double splash and broke CAT PTT through flrig.
 
 (Work not yet pushed to GitHub can be brought over as a git bundle instead
 of `git pull` — Claude does that over SSH.)
@@ -63,9 +78,9 @@ If QtC is running on this machine, close it. PyInstaller cannot replace
 
 ## Step 3 — Generate the splash PNG
 
-**Be at:** `C:\Ham\QtC\`
+**Be at:** `C:\Build\QtC\`
 ```
-python make_splash.py
+py -3.13 make_splash.py
 ```
 
 Writes `qtc_splash.png` with the version from `main_window.py`, so it always
@@ -75,17 +90,21 @@ matches the build.
 
 ## Step 4 — Run PyInstaller
 
-**Be at:** `C:\Ham\QtC\`
+**Be at:** `C:\Build\QtC\`
 ```
-python -m PyInstaller --clean --noconfirm QtC.spec
+py -3.13 -m PyInstaller --clean --noconfirm QtC.spec
 ```
+
+If a module QtC needs is missing from that Python, the build stops at
+once with **"QtC build stopped: not installed in this Python"** and prints
+the exact `pip install` command for it. Run that command, then this step again.
 
 `--clean` throws away the previous build's leftovers; `--noconfirm` replaces
 the old `dist\QtC\` without asking. Result:
 ```
-C:\Ham\QtC\build\           ← intermediate files, ignore
-C:\Ham\QtC\dist\QtC\        ← the folder that gets zipped
-C:\Ham\QtC\dist\QtC\QtC.exe
+C:\Build\QtC\build\           ← intermediate files, ignore
+C:\Build\QtC\dist\QtC\        ← the folder that gets zipped
+C:\Build\QtC\dist\QtC\QtC.exe
 ```
 Both folders are ignored by git.
 
@@ -93,13 +112,13 @@ Both folders are ignored by git.
 
 ## Step 5 — Zip it
 
-**Be at:** `C:\Ham\QtC\`
+**Be at:** `C:\Build\QtC\`
 ```
 Compress-Archive -Path dist\QtC -DestinationPath dist\QtC-X.Y.Z-beta-windows.zip -Force
 ```
 
 Use the version being built in place of `X.Y.Z`. The zip lands next to the
-`QtC` folder, in `C:\Ham\QtC\dist\`, and contains one top-level `QtC\`
+`QtC` folder, in `C:\Build\QtC\dist\`, and contains one top-level `QtC\`
 folder with the exe and everything it needs. Make a zip on every build, so
 the latest exe is always ready to hand over. Only the release build's zip
 goes up to GitHub.
@@ -108,7 +127,7 @@ goes up to GitHub.
 
 ## Step 6 — Put the splash back
 
-**Be at:** `C:\Ham\QtC\`
+**Be at:** `C:\Build\QtC\`
 ```
 git checkout -- qtc_splash.png
 git status --short
@@ -121,7 +140,7 @@ the exe already has its own copy. `git status --short` should print nothing.
 
 ## Step 7 — Test the exe
 
-Double-click `C:\Ham\QtC\dist\QtC\QtC.exe`.
+Double-click `C:\Build\QtC\dist\QtC\QtC.exe`.
 
 Verify:
 - [ ] Splash shows once, icon in title bar and taskbar
@@ -132,7 +151,7 @@ Verify:
 - [ ] Config persists in `%APPDATA%\qtc\config.json` after close and reopen
 - [ ] SmartScreen popup — click "More info" → "Run anyway"
 
-Upload `C:\Ham\QtC\dist\QtC-X.Y.Z-beta-windows.zip` to the existing GitHub
+Upload `C:\Build\QtC\dist\QtC-X.Y.Z-beta-windows.zip` to the existing GitHub
 Release as its second asset. Do not create a separate release.
 
 ---
@@ -140,7 +159,15 @@ Release as its second asset. Do not create a separate release.
 ## Troubleshooting
 
 **"Unable to find QtC.spec"**
-You are not in `C:\Ham\QtC\`, or not on the `windows` branch. Redo Step 1.
+You are not in `C:\Build\QtC\`. Redo Step 1.
+
+**"QtC build stopped: not installed in this Python"**
+The build is running in a Python that lacks QtC's modules. Run the
+`-m pip install` line it prints, or run Step 4 with the Python you
+installed them into (`py -0p` lists them).
+
+**"No module named PyInstaller"**
+Same cause: wrong Python, or Prerequisites not done for this one.
 
 **"PermissionError" / "Access is denied" removing dist\QtC**
 QtC is still running. Close it (Step 2) and rerun Step 4.
@@ -153,7 +180,7 @@ or the runtime `sys._MEIPASS` lookup.
 **App crashes immediately on launch**
 Run the exe from a console so you can see the traceback:
 
-**Be at:** `C:\Ham\QtC\dist\QtC\`
+**Be at:** `C:\Build\QtC\dist\QtC\`
 ```
 .\QtC.exe
 ```
@@ -164,7 +191,7 @@ rerun Step 4 (`--clean` already clears the old build).
 
 **PyQt6 platform plugin error**
 ```
-pip install pyinstaller --upgrade
+py -3.13 -m pip install pyinstaller --upgrade
 ```
 Then rerun Step 4.
 
@@ -176,12 +203,12 @@ submit to Microsoft at https://www.microsoft.com/en-us/wdsi/filesubmission
 
 ## Branch Notes
 
-This doc lives on **both** `main` and `windows` so a fresh clone of `main`
-can find it. `QtC.spec` differs between the two branches; the `windows`
-one is the only one to build with.
+Since 0.16.0, `QtC.spec` and this doc are the same on `main`, `dev` and
+`windows`, so any of them builds the same exe. `windows` is kept for
+older instructions and tools that still check it out.
 
-After every new `main` release, merge it into `windows` so the windows
-branch carries the updated `.py` sources:
+After every new `main` release, merge it into `windows` so the two stay
+identical:
 
 **Be at:** the repo on the Linux machine (`~/vara_bbs_client/QtC`)
 ```
@@ -198,10 +225,10 @@ Then build from Step 1.
 
 The repo already contains `qtc_icon.ico`. Only do this if it's missing.
 
-**Be at:** `C:\Ham\QtC\`
+**Be at:** `C:\Build\QtC\`
 
 ```
-python -c "
+py -3.13 -c "
 from PIL import Image, ImageDraw, ImageFont
 import io
 def make(size):

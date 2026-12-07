@@ -465,6 +465,12 @@ class FakeTable:
     def insertRow(self, r): self.n += 1
     def setItem(self, r, c, item): self.cells[(r, c)] = item
     def resizeRowsToContents(self): pass
+    # _fill_outbox widens the time column for "29-Nov 12:33" (2026-11-29)
+    widths = {}
+    def fontMetrics(self):
+        return types.SimpleNamespace(horizontalAdvance=lambda t: 8 * len(t))
+    def columnWidth(self, c): return self.widths.get(c, 72)
+    def setColumnWidth(self, c, w): self.widths[c] = w
 
 mv = types.SimpleNamespace(msg_table=FakeTable())
 mw.MailView._fill_outbox(mv, rows)
@@ -472,9 +478,53 @@ check("Outbox header ends in Size",
       mv.msg_table.headers[-1] == "Size", str(mv.msg_table.headers))
 check("Outbox header has no Status",
       "Status" not in mv.msg_table.headers, str(mv.msg_table.headers))
+check("Outbox time column widened for '29-Nov 12:33'",
+      mv.msg_table.columnWidth(3) >= 8 * len("29-Nov 12:33"), mv.msg_table.widths)
 check("Outbox size is the body's bytes",
       mv.msg_table.cells[(0, 4)].text() == str(expected),
       mv.msg_table.cells[(0, 4)].text())
+
+# ── YAPP "no such file": Debug says when the BBS text arrived ─────────
+logs = []
+t = ScriptedTransport(b"File nosuchfile.txt not found\r\rde N0CALL>")
+r = bs.YappReceiver(t, progress_cb=None, log_cb=logs.append)
+err = None
+try:
+    r.receive()
+except IOError as e:
+    err = str(e)
+check("no such file: BBS words in the error",
+      err and "File nosuchfile.txt not found" in err, err)
+check("no such file: arrival logged once",
+      sum("reply text arriving" in m for m in logs) == 1, logs)
+check("no such file: arrival logged before the error read finished",
+      logs.index(next(m for m in logs if "arriving" in m)) >= 1, logs)
+
+logs = []
+t = ScriptedTransport(yapp_wire(1))
+bs.YappReceiver(t, progress_cb=None, log_cb=logs.append).receive()
+check("normal file: no 'reply text' line when ENQ comes first",
+      not any("arriving" in m for m in logs), logs)
+
+# YAPP wait times out: Debug gets the transport's rx counters (R3 diag)
+class SilentWithStats(ScriptedTransport):
+    def rx_stats(self):
+        return {"frames": 0, "bytes": 0, "last": 0.0, "unread": 0,
+                "reader_alive": True, "streaming": False, "linked": True}
+logs = []
+try:
+    bs.YappReceiver(SilentWithStats(b""), progress_cb=None,
+                    log_cb=logs.append).receive()
+except IOError:
+    pass
+check("ENQ timeout logs the YAPP diag line",
+      any(m.startswith("YAPP diag: modem handed QtC 0 data frame(s)")
+          and "reader alive True" in m for m in logs), logs)
+
+src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                       "..", "main_window.py")).read()
+check("Terminal says it is waiting for the BBS's answer",
+      "— waiting for its " in src and "the BBS says why not" in src)
 
 print(f"\n{'FAILED' if fails else 'OK'} — {fails} failure(s)")
 sys.exit(1 if fails else 0)
