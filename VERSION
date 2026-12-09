@@ -7,6 +7,25 @@ only place that records what changed and when.
 
 
 ========================================================================
+0.16.1-beta  (2026-12-09)
+========================================================================
+
+WHAT THIS RELEASE IS
+  A bug-fix release for bulletins. Nothing else changed.
+
+FIXED
+  - Bulletin categories went missing from Settings > Bulletins. LinBPQ
+    prints its category list (LC) in fixed columns, and a count of 100
+    or more runs straight into the next name ("TECH   104TECHNI 4").
+    QtC dropped both of those categories: on one BBS that hid TECH,
+    TECHNI, WSPR, WW, 50MHZ and 7SPLIT. Categories whose names start
+    with a digit (425DX, 425DXN) were dropped too, and so was a category
+    named BBS. All of them now show. After upgrading, click Settings >
+    Bulletins > Refresh now and tick the ones you want: like any new
+    category, they arrive unticked. Reported by a beta user.
+
+
+========================================================================
 0.16.0-beta  (2026-12-07)
 ========================================================================
 

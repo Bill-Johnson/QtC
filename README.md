@@ -7,7 +7,7 @@
 > or the [Releases page](https://github.com/Bill-Johnson/QtC/releases).
 > There are no downloads for `-dev` builds — **run it from a git clone** ([below](#get-the-dev-branch-run-from-a-git-clone)).
 >
-> **Right now `dev` is the same code as the v0.16.0-beta release.** Anything newer is
+> **Right now `dev` is the same code as the v0.16.1-beta release.** Anything newer is
 > listed at the top of [VERSION](VERSION).
 
 > *QTC — Q-code for "I have messages for you."*
@@ -19,6 +19,10 @@ open-source modems **Data2G**, **Mercury** and **VardeFM**. It handles mail down
 bulletin subscriptions, compose, send, address book, and a clean three-pane GUI.
 
 Developed by **Bill Johnson KC9MTP** — Valparaiso, Indiana.
+
+### Fixed in 0.16.1
+
+- **Bulletin categories with 100 or more bulletins** (and the category listed right after them) were missing from Settings → Bulletins, as were categories whose names start with a digit (425DX, 50MHZ). Click **🔄 Refresh now** after upgrading and tick the ones you want.
 
 ### New in 0.16.0
 

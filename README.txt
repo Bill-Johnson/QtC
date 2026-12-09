@@ -8,7 +8,7 @@ Development branch "dev" · Linux · Windows 11 · Raspberry Pi
   There are no downloads for -dev builds — run it from a git clone (see
   "Get the dev branch" below).
 
-  Right now dev is the same code as the v0.16.0-beta release. Anything
+  Right now dev is the same code as the v0.16.1-beta release. Anything
   newer is listed at the top of the VERSION file.
 
   NOTE: QTC — Q-code for "I have messages for you."
@@ -21,6 +21,12 @@ mail download, bulletin subscriptions, compose, send, address book, and a
 clean three-pane GUI.
 
 Developed by Bill Johnson KC9MTP — Valparaiso, Indiana.
+
+Fixed in 0.16.1
+- Bulletin categories with 100 or more bulletins (and the category listed
+  right after them) were missing from Settings -> Bulletins, as were
+  categories whose names start with a digit (425DX, 50MHZ). Click
+  Refresh now after upgrading and tick the ones you want.
 
 New in 0.16.0
 - Refresh now (Settings -> Bulletins) works any time: it connects to your
