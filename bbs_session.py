@@ -1,4 +1,4 @@
-# QtC v0.16.0-beta — bbs_session.py  (built 2026-12-07)
+# QtC v0.16.1-beta — bbs_session.py  (built 2026-12-09)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -739,6 +739,25 @@ MSG_LINE_RE = re.compile(
     r"(.+)$",                       # group 9: subject
     re.IGNORECASE
 )
+
+
+# LinBPQ prints LC in fixed 10-character cells: name in 6, a space, then
+# the count in 3 ("%-6s %-3d"). A 3-digit count fills its cell, so the next
+# name follows with no space: "TECH   104TECHNI 4". Names may start with a
+# digit (425DX, 50MHZ). The count is capped at 3 digits so it never eats
+# the first digit of the next name ("50MHZ  1257SPLIT 2" = 125 + 7SPLIT).
+_LC_PAIR = re.compile(r'(?=[0-9]*[A-Z])([A-Z0-9][A-Z0-9_-]*)[ \t]+(\d{1,3})')
+_LC_SKIP = {"DE", "OK", "TNX", "NIL", "NO", "YES"}
+
+
+def parse_lc(raw: str) -> list:
+    """Parse an LC answer into [(category, count), ...]."""
+    out = []
+    for line in raw.splitlines():
+        for cat, n in _LC_PAIR.findall(line):
+            if cat not in _LC_SKIP:
+                out.append((cat, int(n)))
+    return out
 
 
 def parse_message_list(raw_text: str) -> List[BBSMessage]:
@@ -2097,9 +2116,7 @@ class BBSSession:
         if state not in ("prompt", "paged"):
             self._log("SYS", f"LC not answered ({state}) — no category list")
             return None
-        pairs = re.findall(r'\b([A-Z][A-Z0-9]+)\s+(\d+)\b', raw)
-        skip = {"BBS", "DE", "OK", "TNX", "NIL", "NO", "YES"}
-        return [(cat, int(n)) for cat, n in pairs if cat not in skip]
+        return parse_lc(raw)
 
     def list_category(self, category: str, max_pages: int = 1):
         """
