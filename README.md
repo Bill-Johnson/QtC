@@ -1,5 +1,5 @@
 # QtC — BBS Client for Amateur Radio  
-**v0.16.0-beta** · Linux · Windows 11 · Raspberry Pi
+**v0.16.1-beta** · Linux · Windows 11 · Raspberry Pi
 
 > *QTC — Q-code for "I have messages for you."*
 
@@ -10,6 +10,10 @@ open-source modems **Data2G**, **Mercury** and **VardeFM**. It handles mail down
 bulletin subscriptions, compose, send, address book, and a clean three-pane GUI.
 
 Developed by **Bill Johnson KC9MTP** — Valparaiso, Indiana.
+
+### Fixed in 0.16.1
+
+- **Bulletin categories with 100 or more bulletins** (and the category listed right after them) were missing from Settings → Bulletins, as were categories whose names start with a digit (425DX, 50MHZ). Click **🔄 Refresh now** after upgrading and tick the ones you want.
 
 ### New in 0.16.0
 
