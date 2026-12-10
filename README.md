@@ -1,5 +1,5 @@
 # QtC — BBS Client for Amateur Radio  
-**v0.16.1-beta** · Linux · Windows 11 · Raspberry Pi
+**v0.16.2-beta** · Linux · Windows 11 · Raspberry Pi
 
 > *QTC — Q-code for "I have messages for you."*
 
@@ -10,6 +10,10 @@ open-source modems **Data2G**, **Mercury** and **VardeFM**. It handles mail down
 bulletin subscriptions, compose, send, address book, and a clean three-pane GUI.
 
 Developed by **Bill Johnson KC9MTP** — Valparaiso, Indiana.
+
+### Fixed in 0.16.2
+
+- **BBSes with a plain `>` prompt** (no `de CALL>`) whose Telnet ends lines with CR LF: every command after login, including the bulletin category list, waited 30 seconds and then gave up. They now work.
 
 ### Fixed in 0.16.1
 
