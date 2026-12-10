@@ -7,7 +7,7 @@
 > or the [Releases page](https://github.com/Bill-Johnson/QtC/releases).
 > There are no downloads for `-dev` builds — **run it from a git clone** ([below](#get-the-dev-branch-run-from-a-git-clone)).
 >
-> **Right now `dev` is the same code as the v0.16.1-beta release.** Anything newer is
+> **Right now `dev` is the same code as the v0.16.2-beta release.** Anything newer is
 > listed at the top of [VERSION](VERSION).
 
 > *QTC — Q-code for "I have messages for you."*
@@ -19,6 +19,10 @@ open-source modems **Data2G**, **Mercury** and **VardeFM**. It handles mail down
 bulletin subscriptions, compose, send, address book, and a clean three-pane GUI.
 
 Developed by **Bill Johnson KC9MTP** — Valparaiso, Indiana.
+
+### Fixed in 0.16.2
+
+- **BBSes with a plain `>` prompt** (no `de CALL>`) whose Telnet ends lines with CR LF: every command after login, including the bulletin category list, waited 30 seconds and then gave up. They now work.
 
 ### Fixed in 0.16.1
 

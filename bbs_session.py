@@ -1,4 +1,4 @@
-# QtC v0.16.1-beta — bbs_session.py  (built 2026-12-09)
+# QtC v0.16.2-beta — bbs_session.py  (built 2026-12-09)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -750,6 +750,18 @@ _LC_PAIR = re.compile(r'(?=[0-9]*[A-Z])([A-Z0-9][A-Z0-9_-]*)[ \t]+(\d{1,3})')
 _LC_SKIP = {"DE", "OK", "TNX", "NIL", "NO", "YES"}
 
 
+def bare_prompt(text: str) -> str:
+    """The bare '>' prompt as this BBS actually sends it.
+
+    LinBPQ ends lines with CR, so its bare prompt is '\\r>'. Some
+    Telnet setups send CR LF instead ('\\r\\n>'), and waiting for
+    '\\r>' there never matches: every command after login times out
+    (seen on a beta tester's BBS with 0.16.1). Use whichever form the
+    BBS used."""
+    i = max(text.rfind("\r>"), text.rfind("\n>"))
+    return text[i:i + 2] if i >= 0 else "\r>"
+
+
 def parse_lc(raw: str) -> list:
     """Parse an LC answer into [(category, count), ...]."""
     out = []
@@ -1234,7 +1246,7 @@ class BBSSession:
         if found:
             self.PROMPT_BBS = found[-1]
         elif re.search(r"[\r\n]>", text):
-            self.PROMPT_BBS = "\r>"
+            self.PROMPT_BBS = bare_prompt(text)
         else:
             return
         self._log("SYS",
@@ -1433,7 +1445,7 @@ class BBSSession:
         if m:
             self.PROMPT_BBS = m.group(1)
         elif "\r>" in bbs_response or "\n>" in bbs_response:
-            self.PROMPT_BBS = "\r>"
+            self.PROMPT_BBS = bare_prompt(bbs_response)
         self._log("SYS", f"BBS prompt detected as: {self.PROMPT_BBS!r}")
         self._log("SYS", "BBS login successful")
 
@@ -1516,7 +1528,7 @@ class BBSSession:
         if m:
             self.PROMPT_BBS = m.group(1)   # e.g. "de N0CALL>"
         elif "\r>" in bbs_response or "\n>" in bbs_response:
-            self.PROMPT_BBS = "\r>"
+            self.PROMPT_BBS = bare_prompt(bbs_response)
         self._log("SYS", f"BBS prompt detected as: {self.PROMPT_BBS!r}")
         self._log("SYS", f"BBS login successful via {link}")
         return True

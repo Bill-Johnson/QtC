@@ -8,7 +8,7 @@ Development branch "dev" · Linux · Windows 11 · Raspberry Pi
   There are no downloads for -dev builds — run it from a git clone (see
   "Get the dev branch" below).
 
-  Right now dev is the same code as the v0.16.1-beta release. Anything
+  Right now dev is the same code as the v0.16.2-beta release. Anything
   newer is listed at the top of the VERSION file.
 
   NOTE: QTC — Q-code for "I have messages for you."
@@ -21,6 +21,11 @@ mail download, bulletin subscriptions, compose, send, address book, and a
 clean three-pane GUI.
 
 Developed by Bill Johnson KC9MTP — Valparaiso, Indiana.
+
+Fixed in 0.16.2
+- BBSes with a plain ">" prompt (no "de CALL>") whose Telnet ends lines
+  with CR LF: every command after login, including the bulletin
+  category list, waited 30 seconds and then gave up. They now work.
 
 Fixed in 0.16.1
 - Bulletin categories with 100 or more bulletins (and the category listed

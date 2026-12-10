@@ -7,6 +7,24 @@ only place that records what changed and when.
 
 
 ========================================================================
+0.16.2-beta  (2026-12-09)
+========================================================================
+
+WHAT THIS RELEASE IS
+  A bug-fix release for logging in to some BBSes. Nothing else changed.
+
+FIXED
+  - On a BBS with a plain ">" prompt (no "de CALL>") whose Telnet ends
+    its lines with CR LF, QtC waited for a prompt in a form that BBS
+    never sends. The login worked, but every command after it (the
+    bulletin category list, listings, reads) waited out its timeout on
+    an answer that had already arrived, and then gave up: Refresh now
+    said "LC not answered (timeout)". QtC now takes the prompt in the
+    form the BBS actually sends. BBSes that worked before are unchanged.
+    Reported by a beta user.
+
+
+========================================================================
 0.16.1-beta  (2026-12-09)
 ========================================================================
 

@@ -1,4 +1,4 @@
-# QtC v0.16.1-beta — ptt.py  (built 2026-12-09)
+# QtC v0.16.2-beta — ptt.py  (built 2026-12-09)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
