@@ -7,6 +7,73 @@ only place that records what changed and when.
 
 
 ========================================================================
+1.0.0-dev  (2026-12-20)  — development branch, not a release
+========================================================================
+
+WHAT THIS IS
+  The public dev branch on its way to v1.0 (planned for New Year). Run it
+  from a git clone (see README.md); there are no release downloads for
+  -dev builds. It is 0.16.2-beta plus the v1 list: fixes, a Help menu,
+  bulletin-category changes asked for by beta users, and a first draft
+  of the User Manual. No new modems or transports.
+
+NEW
+  - Help menu: User Manual (opens the PDF that ships with a release, or
+    the latest manual on the GitHub wiki), What's New, Report a Problem,
+    and a refreshed About QtC box listing what QtC works with.
+  - Bulletins: the first connect to your Home BBS runs one LC, even with
+    "Check for new bulletins on connect" off, so Settings > Bulletins
+    already lists the categories. Nothing downloads until you tick some
+    and turn the box on. Changing your Home BBS counts as a new first
+    connect. With the box on, the category list is re-checked every 10
+    days (was 30): BBSes delete bulletins after about 30 days, so a
+    category that rarely gets posts could be missed.
+  - Settings > Bulletins has a "Be kind to your sysop and the frequency"
+    note.
+  - RF login: when the far end connects but never sends anything, QtC
+    says so instead of waiting out the timeout and blaming the callsign.
+  - PTT: optional timing on the TX/RX Debug lines (QTC_PTT_TIMING=1),
+    and a note in Debug after a long transmission.
+  - SECURITY.md: supported versions, private reporting through GitHub's
+    Security tab, and what QtC can and cannot protect.
+  - A draft User Manual in docs/manual (Part 1 and chapter 8 so far).
+
+CHANGED
+  - Bulletins come only from your Home BBS. With no Home BBS set there
+    are no bulletins and no Mail-Call, and those tabs are grayed out
+    (a blank Home BBS used to mean bulletins from ANY BBS).
+  - PTT: the maximum-transmit safety release (PTT forced off if the modem
+    never sends PTT OFF) now covers COM-port RTS/DTR PTT as well as CAT,
+    and is 35 s for every kind of PTT (was 30 s, CAT only), so Mercury's
+    longest rounds fit.
+  - Mail-Call: a skipped run now says "Skipped — QtC is busy".
+  - The folder pane fits its longest label, and its divider can be
+    dragged wider.
+
+FIXED
+  - The status bar's link speed and S/N never showed (and the bulletin
+    download-time estimate read zero). They now show during VARA HF,
+    VARA FM and Data2G sessions.
+  - Settings > OK switched or blanked a saved PTT port that wasn't
+    plugged in at that moment (every release). It is now kept.
+  - Windows: with VARA closed, the window froze for 4-8 s at start-up,
+    on Settings > OK, on a BBS switch and at the end of a session.
+  - Cancel during a login now stops it at once. Before, a Telnet login
+    could still send its "bbs" command, and a packet link could be left
+    up. A login that doesn't finish now closes the link.
+  - Refresh now pressed while a session was hanging up queued a second
+    LC and showed "Not connected to BBS". It now says QtC is still
+    hanging up and sends nothing.
+  - The Sent folder no longer shows rows as new (bold, blue dot).
+  - CAT PTT: a timeout message on Windows says what to check.
+
+TESTS
+  - Upgrade test: 0.15.0 and 0.16.2 config.json + messages.db load with
+    every setting, message and contact kept. New harnesses for the items
+    above; run_all 64/64.
+
+
+========================================================================
 0.16.2-beta  (2026-12-09)
 ========================================================================
 

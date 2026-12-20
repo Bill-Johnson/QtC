@@ -5,11 +5,15 @@ sound card) can't use a spare RTS line: the one CAT port belongs to the
 rig program. QtC asks flrig (XML-RPC) or rigctld (TCP) to key instead.
 
 A fake flrig and a fake rigctld run on 127.0.0.1, so this needs no radio.
-Covers: key/unkey, start-in-RX, the 30 s watchdog (shortened here), a
+Covers: key/unkey, start-in-RX, the 35 s watchdog (shortened here), a
 radio that won't unkey, a rig program that isn't running, reconnect after
 a restart, make_ptt() and the Settings tab round trip.
 """
 import os, sys, socket, threading, time
+# A Windows console is cp1252: printing the "→" in some check names
+# crashed the run before any result showed (HP, 2026-12-19).
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))   # the QtC/ directory
@@ -122,7 +126,7 @@ check("2 watchdog raised an alert", alerts and "maximum TX" in alerts[-1], alert
 c.watchdog_fired = False
 c.tx(); time.sleep(0.1); c.rx(); time.sleep(0.4)
 check("2 a normal rx() cancels the watchdog", not c.watchdog_fired)
-check("2 default max TX is 30 s", P.MAX_TX_S == 30.0)
+check("2 default max TX is 35 s (Mercury rounds, 2026-12-19)", P.MAX_TX_S == 35.0)
 
 # ── 3. Radio that won't unkey → loud alert ───────────────────────────
 alerts.clear()
@@ -140,7 +144,11 @@ fl.stop()
 c = P.FlrigPTT("127.0.0.1", free_port())
 c.open()
 check("4 open() fails cleanly when flrig isn't running", not c.is_open)
-check("4 error says why", "refused" in c.last_error, c.last_error)
+# Linux refuses a closed port at once; Windows retries ~2 s and times out.
+# Either way the message must say what to check.
+check("4 error says why", ("refused" in c.last_error
+                           or "no answer" in c.last_error)
+      and f"is {c.KIND} running" in c.last_error, c.last_error)
 c.tx(); c.rx(); c.close()     # must not raise
 check("4 tx/rx on a closed controller are no-ops", True)
 

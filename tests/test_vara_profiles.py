@@ -258,10 +258,11 @@ def rt_stub(entry, connect_enabled=True):
     st.btn_connect = types.SimpleNamespace(isEnabled=lambda: connect_enabled)
     st._get_active_bbs_entry = lambda: entry
     st.debug_view = types.SimpleNamespace(append=lambda *a: None)
+    st._vara_link_soon = lambda: st.opened.append(1)   # background re-link
     return st
 st = rt_stub({"transport": "mercury", "vara_cmd_port": 8400})
 mw.MainWindow._vara_retarget(st)
-check("idle: link moves to the entry's modem and reopens",
+check("idle: link moves to the entry's modem and re-links (in the background)",
       st.moves == [("127.0.0.1", 8400, 8401)] and st.opened == [1]
       and st._vara_was_linked is False)
 st = rt_stub({"transport": "mercury", "vara_cmd_port": 8400}, connect_enabled=False)

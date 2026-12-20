@@ -8,8 +8,9 @@ Development branch "dev" · Linux · Windows 11 · Raspberry Pi
   There are no downloads for -dev builds — run it from a git clone (see
   "Get the dev branch" below).
 
-  Right now dev is the same code as the v0.16.2-beta release. Anything
-  newer is listed at the top of the VERSION file.
+  Right now dev is 1.0.0-dev: what will become v1.0. It is 0.16.2-beta
+  plus the changes below. The full list is at the top of the VERSION
+  file.
 
   NOTE: QTC — Q-code for "I have messages for you."
 
@@ -21,6 +22,28 @@ mail download, bulletin subscriptions, compose, send, address book, and a
 clean three-pane GUI.
 
 Developed by Bill Johnson KC9MTP — Valparaiso, Indiana.
+
+New on dev since 0.16.2 (coming in v1.0)
+- Help menu: User Manual, What's New, Report a Problem, and a refreshed
+  About box
+- Bulletins: the first connect to your Home BBS lists its categories,
+  even with "Check for new bulletins on connect" off (nothing
+  downloads). The list is re-checked every 10 days instead of 30.
+  Bulletins come only from the Home BBS; with no Home BBS set there
+  are none
+- Status bar shows link speed and S/N during VARA HF / FM and Data2G
+  sessions (it never worked before)
+- PTT: the maximum-transmit safety release now covers COM-port PTT too,
+  at 35 s for every kind of PTT; a saved PTT port that isn't plugged in
+  is kept instead of being switched or blanked
+- Login: Cancel stops a login at once, a failed login closes the radio
+  link, and QtC tells you when the far end connects but never answers
+- Windows: no more 4-8 s freeze at start-up and on Settings -> OK while
+  VARA is closed
+- Refresh now no longer errors when pressed while a session is hanging
+  up; the Sent folder never shows rows as new; the folder pane fits its
+  longest label
+- SECURITY.md, and a draft User Manual in docs/manual (work in progress)
 
 Fixed in 0.16.2
 - BBSes with a plain ">" prompt (no "de CALL>") whose Telnet ends lines
@@ -163,7 +186,7 @@ Transports
   rigctld to key the radio when the modem sends PTT ON / OFF. The CAT port
   stays with flrig, so no second serial port is needed. QtC checks the
   radio really unkeyed, and releases PTT itself if it is ever keyed for
-  more than 30 seconds without a PTT OFF. See "CAT PTT Setup" below
+  more than 35 seconds without a PTT OFF. See "CAT PTT Setup" below
 
 Mail
 - Bounded mail check — every listing is limited by something you
@@ -197,7 +220,7 @@ Bulletins
 - Subscribe by category (SITREP, EWN, WX, BDN, ...); browse in the
   folder tree
 - Category list straight from the BBS — QtC runs the node's LC command on
-  your first Home BBS connect and every 30 days after, and shows every
+  your first Home BBS connect and every 10 days after, and shows every
   category it carries, with message counts, as a checkable list; pick
   subscriptions from what the BBS actually offers instead of typing names
   blind. "Refresh now" updates it on demand: it connects to your Home
@@ -480,7 +503,7 @@ Hamlib rigctld:
 - Keying over CAT takes about 0.2 s through flrig (RTS is instant).
   VARA handled that fine on the air
 - Safety: QtC checks that the radio really unkeyed, and warns you if it
-  did not. If the radio is keyed for more than 30 seconds without a
+  did not. If the radio is keyed for more than 35 seconds without a
   PTT OFF from VARA, QtC releases it and tells you
 
 ------------------------------------------------------------------------

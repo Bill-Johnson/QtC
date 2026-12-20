@@ -1,0 +1,24 @@
+# QtC User Manual
+
+For QtC 1.0. Work in progress: chapters 1–11 are drafted, the rest is to come.
+
+## Part 1 — Get on the air
+1. [Welcome to QtC](01-welcome.md)
+2. [Install QtC](02-install.md)
+3. [First start: My Station](03-my-station.md)
+4. [Add your BBS](04-bbs-list.md)
+5. [Set up your modem](05-modems.md)
+6. [Keying the radio (PTT)](06-ptt.md)
+7. [Your first connect](07-first-connect.md)
+
+## Part 2 — Everyday mail
+8. [The main window](08-main-window.md) · 9. [Reading mail](09-reading-mail.md) · 10. [Writing and sending](10-compose.md) · 11. [Address Book](11-address-book.md)
+
+## Part 3 — Bulletins and more
+12. Bulletins · 13. Mail-Call !!! · 14. Terminal view and BBS commands · 15. Downloading files (YAPP)
+
+## Part 4 — Help
+16. Troubleshooting (include: stray RF locking PTT on or wedging the USB/serial port, with many programs; ferrites, grounding, antenna placement, power) · 17. Settings reference · 18. Keyboard shortcuts
+
+## Appendices
+A. Glossary · B. [Advanced setup](appendix-b-advanced-setup.md) · C. Experimental modems · D. Where QtC keeps your data · E. Links · F. Example BBS setups (real BBSes, to come)

@@ -1,4 +1,4 @@
-# QtC v0.16.2-beta — bbs_session.py  (built 2026-12-09)
+# QtC v1.0.0-dev — bbs_session.py  (built 2026-12-19)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -1193,9 +1193,56 @@ class BBSSession:
         # Fresh link — nothing is parked, whatever the last session did.
         self.at_page_prompt = False
         self.login_error = None
+        self.login_cancelled = False
         if isinstance(self.transport, (VaraTransport, AGWTransport)):
             return self._rf_login()
         return self._telnet_login()
+
+    LOGIN_CANCELLED = "Cancelled — QtC hung up without logging in."
+
+    def _cancelled_in_login(self) -> bool:
+        """True (and login_error set) when the user pressed Cancel while
+        the login was still waiting on the BBS.
+
+        2026-12-19: a Cancel on Settings → Bulletins → Refresh now sets the
+        transport's abort flag, which cuts the current wait short. The
+        login used to carry on regardless: over Telnet it typed `bbs` 10 ms
+        after the welcome (the gap that crashed LinBPQ 6.0.25.36 on 12-03),
+        and over packet it reported "check callsign" and left the AX.25
+        link up on the BBS. Checked before every line QtC would type, and
+        after every wait: once Cancel is pressed nothing more is sent."""
+        if not getattr(self.transport, "abort_requested", lambda: False)():
+            return False
+        self.login_cancelled = True
+        self.login_error = self.LOGIN_CANCELLED
+        self._log("SYS", "Cancel pressed during login — sending nothing "
+                         "more, hanging up")
+        return True
+
+    def abandon_login(self):
+        """Close the link after a login that failed or was cancelled.
+
+        Nothing closed it before (2026-12-19): the worker reported the
+        error and dropped the session, so a packet link stayed up on the
+        BBS (LinBPQ kept polling, and Direwolf kept answering for QtC) and
+        a Telnet socket stayed open. Packet gets an immediate DISC — no
+        `b`, the BBS never gave us its prompt. Telnet closes the socket.
+        VARA-family modems are left to the error path's modem reset, as
+        before."""
+        from transport import AGWTransport, TelnetTransport
+        t = self.transport
+        if not getattr(t, "connected", False):
+            return
+        try:
+            if isinstance(t, AGWTransport):
+                t.abort()
+            elif isinstance(t, TelnetTransport):
+                t.disconnect()
+            else:
+                return
+        except Exception:
+            return
+        self._log("SYS", "Link closed after the login did not finish")
 
     def connect_only(self):
         """Bring up the link and nothing else — the Terminal / Debug view's
@@ -1343,7 +1390,7 @@ class BBSSession:
         banner, matched = self.transport.read_until_any(
             self.PROMPT_LOGIN_ALT, timeout=10)
         self._log("RX", banner)
-        if self._telnet_closed_in_login():
+        if self._telnet_closed_in_login() or self._cancelled_in_login():
             return False
         if not matched:
             self._log("SYS",
@@ -1360,6 +1407,8 @@ class BBSSession:
         pwd_prompt = self._expect(self.PROMPT_PASSWORD, timeout=10)
         if (self.PROMPT_PASSWORD.lower() not in pwd_prompt.lower()
                 and self._telnet_closed_in_login()):
+            return False
+        if self._cancelled_in_login():
             return False
         if self.PROMPT_PASSWORD.lower() not in pwd_prompt.lower():
             self._log("SYS", "Did not see a 'password:' prompt — password "
@@ -1386,7 +1435,7 @@ class BBSSession:
                 self.TELNET_LANDING_QUIET_SECS, self.TELNET_NUDGE_SECS)
         if not getattr(self.transport, "_terminal_mode", False):
             self._log("RX", landing)
-        if self._telnet_closed_in_login():
+        if self._telnet_closed_in_login() or self._cancelled_in_login():
             return False
 
         if self._registration_field(landing):
@@ -1415,7 +1464,7 @@ class BBSSession:
             bbs_response = self._await_bbs_prompt(15, self.TELNET_NUDGE_SECS)
             if not getattr(self.transport, "_terminal_mode", False):
                 self._log("RX", bbs_response)
-            if self._telnet_closed_in_login():
+            if self._telnet_closed_in_login() or self._cancelled_in_login():
                 return False
 
         # Drain any additional lines that arrive after the first '>'
@@ -1457,6 +1506,29 @@ class BBSSession:
             self._log("SYS", f"Post-registration BBS response: {bbs_response!r}")
 
         return True
+
+    RF_SILENT_FAR_END = (
+        "Connected, but the BBS sent nothing back. If it is a TNC mailbox "
+        "(such as a KPC-3), its owner may have left the TNC in converse "
+        "mode or the mailbox turned off. Ask them to check.")
+
+    def _rf_no_prompt_reason(self, received: str):
+        """Why an RF login saw no BBS prompt, in words that point at the
+        right station, or None to keep the generic "check callsign" hint.
+
+        2026-12-18: a KPC-3 PBBS was left in converse mode. The link
+        came up through the digi, the KPC acknowledged every frame, and not
+        one character came back: connects went to an unattended terminal,
+        not the PBBS. The generic hint sent people to check their own
+        settings. QtC can't see the far TNC's mode, only "link up, zero
+        bytes", which is what this names."""
+        if getattr(self.transport, "abort_requested", lambda: False)():
+            return None                     # the user stopped it
+        if not self._link_up():
+            return "The BBS closed the connection during login."
+        if not received.strip():
+            return self.RF_SILENT_FAR_END
+        return None
 
     def _rf_login(self) -> bool:
         """
@@ -1508,10 +1580,15 @@ class BBSSession:
             max(self.LOGIN_NUDGE_SECS,
                 getattr(self.transport, "MIN_NUDGE_WAIT", 0)))
         self._log("SYS", f"BBS response: {bbs_response!r}")
+        if self._cancelled_in_login():
+            return False
 
         if ">" not in bbs_response:
             self._log("SYS",
                 f"WARNING: No BBS prompt received: {bbs_response!r}")
+            self.login_error = self._rf_no_prompt_reason(bbs_response)
+            if self.login_error:
+                self._log("SYS", self.login_error)
             return False
 
         # Check for new user registration prompts in the banner.

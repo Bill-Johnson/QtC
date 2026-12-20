@@ -1,4 +1,4 @@
-# QtC v0.16.2-beta — transport.py  (built 2026-12-09)
+# QtC v1.0.0-dev — transport.py  (built 2026-12-19)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -13,6 +13,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
+import re
 import socket
 import struct
 import time
@@ -553,34 +554,73 @@ def _is_heartbeat(line: str) -> bool:
     return line.strip().upper() == "IAMALIVE"
 
 
+# Link stats the modem reports on its command port while linked.
+# Seen on air: VARA HF, VARA FM and Data2G all send
+#   BITRATE (1)  566 bps TX     (level in brackets, then the speed)
+#   SN 25.6                     (signal-to-noise, dB; can be negative on HF)
+_BITRATE_RE = re.compile(r"^BITRATE\b(?:\s*\(\s*\d+\s*\))?\s*(\d+)", re.I)
+_SN_RE = re.compile(r"^SN\s+(-?\d+(?:\.\d+)?)\b", re.I)
+
+
+def parse_link_stat(cmd_line: str):
+    """One line from the modem's command port → ("bps", int),
+    ("sn", float), or None when it isn't a link stat."""
+    s = cmd_line.strip()
+    m = _BITRATE_RE.match(s)
+    if m:
+        return ("bps", int(m.group(1)))
+    m = _SN_RE.match(s)
+    if m:
+        return ("sn", float(m.group(1)))
+    return None
+
+
+def format_link_stats(stats: dict) -> str:
+    """The status-bar text for the stats seen so far: "566 bps  ·  S/N 25.6 dB"."""
+    parts = []
+    if stats.get("bps"):
+        parts.append(f"{stats['bps']} bps")
+    if "sn" in stats:
+        parts.append(f"S/N {stats['sn']:.1f} dB")
+    return "  ·  ".join(parts)
+
+
+# long_tx_s: a keydown longer than this gets a note in the log (ptt.py
+# LONG_TX_S). VARA, Data2G and VardeFM overs are a few seconds (Data2G's
+# longest seen on air 6 s); Mercury's carousel rounds run to 30 s by design.
 VARA_MODEMS = {
     "vara_hf": dict(name="VARA HF", bw=["500", "2300"], bw_default="500",
                     bw_style="hf", experimental=False,
                     connect_timeout=90, min_reply_wait=0,
                     min_nudge_wait=0, disconnect_wait=60,
                     hangup_wait=10, reset_wait=0, modem_decides=True,
-                    connect_cap=900),
+                    connect_cap=900,
+                    long_tx_s=20),
     "vara_fm": dict(name="VARA FM", bw=["NARROW", "WIDE"], bw_default="NARROW",
                     bw_style="fm", experimental=False,
                     connect_timeout=90, min_reply_wait=0,
                     min_nudge_wait=0, disconnect_wait=60,
                     hangup_wait=10, reset_wait=0, modem_decides=True,
-                    connect_cap=900),
+                    connect_cap=900,
+                    long_tx_s=20),
     "mercury": dict(name="Mercury", bw=["500", "2300"], bw_default="500",
                     bw_style="hf", experimental=True,
                     connect_timeout=330, min_reply_wait=90,
                     min_nudge_wait=60, disconnect_wait=240,
-                    hangup_wait=60, modem_decides=True, connect_cap=900),
+                    hangup_wait=60, modem_decides=True, connect_cap=900,
+                    long_tx_s=31),
     "data2g":  dict(name="Data2G", bw=["500", "2300"], bw_default="500",
                     bw_style="hf", experimental=True,
                     connect_timeout=300, min_reply_wait=30,
                     min_nudge_wait=20, disconnect_wait=60,
-                    hangup_wait=20, modem_decides=True, connect_cap=900),
+                    hangup_wait=20, modem_decides=True, connect_cap=900,
+                    long_tx_s=20),
     "vardefm": dict(name="VardeFM", bw=[], bw_default="",
                     bw_style="none", experimental=True,
                     connect_timeout=300, min_reply_wait=30,
                     min_nudge_wait=20, disconnect_wait=60,
-                    hangup_wait=15, modem_decides=True, connect_cap=900),
+                    hangup_wait=15, modem_decides=True, connect_cap=900,
+                    long_tx_s=20),
 }
 
 
@@ -2560,16 +2600,19 @@ class VaraControl:
             self._lent = True
         self.close()
 
-    def reclaim(self, gen: int = None) -> bool:
+    def reclaim(self, gen: int = None, reopen: bool = True) -> bool:
         """Take the ports back after a session and re-open.
         gen: only if no newer lend()/close() happened since gen was read,
         so a late recovery timer can't steal the port from a newer
-        connect."""
+        connect.
+        reopen=False: just take the ports back; the caller opens them off
+        its own thread (the GUI uses its background re-link: a blocking
+        open with the modem closed costs 4 s on Windows)."""
         with self._lock:
             if gen is not None and gen != self.gen:
                 return False
             self._lent = False
-        return self.open()
+        return self.open() if reopen else True
 
     @property
     def lent(self) -> bool:

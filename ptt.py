@@ -1,4 +1,4 @@
-# QtC v0.16.2-beta — ptt.py  (built 2026-12-09)
+# QtC v1.0.0-dev — ptt.py  (built 2026-12-19)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -49,8 +49,10 @@ so the radio's one CAT port stays with that program and no second serial
 port is needed (Xiegu X6100 and most radios with a built-in USB sound card):
     flrig   — FlrigPTT, flrig's XML-RPC server (default 127.0.0.1:12345)
     rigctld — RigctldPTT, Hamlib's rigctld daemon (default 127.0.0.1:4532)
-Both hold a 30 s maximum-TX watchdog (MAX_TX_S): a network PTT can be left
-keyed by a crashed or hung rig program in a way an RTS line cannot.
+Every PTT QtC drives (COM RTS/DTR and both CAT kinds) has a 35 s
+maximum-TX watchdog (MAX_TX_S, _TxWatchdog): a crashed rig program, or stray
+RF in the cables that wedges a USB serial port or loses the modem's PTT OFF,
+must not leave the radio transmitting.
 make_ptt(cfg) builds the right controller from the config's "ptt" dict.
 
 Typical hardware:
@@ -68,9 +70,24 @@ Usage:
 
 import threading
 import glob
+import os
 import socket
 import sys
 import time
+
+# Dev / QA only (Bill 2026-12-13, VARA FM PTT timing tests, Linux vs
+# Windows). With QTC_PTT_TIMING=1 in the environment, every PTT TX / RX
+# line in the Debug log also says how long QtC took from being asked
+# (VARA's PTT ON / PTT OFF, or Test PTT) to the line being switched or
+# the CAT program answering. Off by default: normal logs are unchanged.
+PTT_TIMING = os.environ.get("QTC_PTT_TIMING", "").strip() == "1"
+
+
+def _took(t0: float) -> str:
+    """' in N.NN ms' since t0 when PTT_TIMING is on, else ''."""
+    if not PTT_TIMING:
+        return ""
+    return f"  in {(time.perf_counter() - t0) * 1000:.2f} ms"
 
 
 # ── Port scanner ──────────────────────────────────────────────────────────────
@@ -105,9 +122,73 @@ def list_serial_ports() -> list[str]:
     return ports
 
 
+# ── Maximum TX time (every PTT QtC drives) ────────────────────────────────────
+
+MAX_TX_S = 35.0   # force PTT off after this long keyed. Every PTT QtC drives
+                  # (Bill: CAT 2026-11-26 at 30 s; COM RTS/DTR too and 35 s on
+                  # 2026-12-19). 35 s: Mercury's carousel rounds key for up to
+                  # 30 s by design (carousel.c MAX_KEYDOWN_MS) plus PTT lead and
+                  # tail; vARIM 1.13+ allows 35 s for the same reason.
+LONG_TX_S = 20.0  # default: log a note after a keydown longer than this.
+                  # ACK/ARQ overs are a few seconds; long ones are worth a look
+                  # (newer operators especially). The modem profile can raise
+                  # it (Mercury's normal rounds run to 30 s).
+
+
+class _TxWatchdog:
+    """30 s maximum-TX guard shared by every PTT class. The class sets
+    _lock (an RLock), _keyed, _watchdog, watchdog_fired, max_tx_s,
+    _on_alert, and has _emit() and rx()."""
+
+    def _note_keyed(self):
+        self._keyed_at = time.monotonic()
+
+    def _note_unkeyed(self):
+        """Log a note (no popup) when the over that just ended was long."""
+        t0, self._keyed_at = getattr(self, "_keyed_at", None), None
+        limit = getattr(self, "long_tx_s", LONG_TX_S)
+        if t0 is None or not limit:
+            return
+        secs = time.monotonic() - t0
+        if secs <= limit:
+            return
+        who = getattr(self, "modem_name", "") or "the modem"
+        self._emit("PTT", f"Note: long transmission, keyed for {secs:.0f} s "
+                          f"(over {limit:.0f} s, longer than {who} normally "
+                          f"keys). If this keeps happening, check the modem's "
+                          f"settings and the cables for stray RF (User "
+                          f"Manual, Chapter 6).")
+
+    def _start_watchdog(self):
+        self._cancel_watchdog()
+        if self.max_tx_s and self.max_tx_s > 0:
+            t = threading.Timer(self.max_tx_s, self._watchdog_expired)
+            t.daemon = True
+            self._watchdog = t
+            t.start()
+
+    def _cancel_watchdog(self):
+        t, self._watchdog = self._watchdog, None
+        if t is not None and t is not threading.current_thread():
+            t.cancel()
+
+    def _watchdog_expired(self):
+        with self._lock:
+            if not self._keyed:
+                return
+            self.watchdog_fired = True
+            msg = (f"PTT was keyed for {self.max_tx_s:.0f} s without a "
+                   f"PTT OFF — QtC released it (maximum TX time).")
+            self._emit("PTT", f"*** {msg} ***")
+            self._watchdog = None
+            self.rx()
+        if self._on_alert:
+            self._on_alert(msg)
+
+
 # ── PTT controller ────────────────────────────────────────────────────────────
 
-class PTTController:
+class PTTController(_TxWatchdog):
     """
     Controls TX/RX state via serial port RTS and/or DTR lines.
 
@@ -116,7 +197,8 @@ class PTTController:
 
     MODES = ("none", "rts", "dtr", "rts+dtr")
 
-    def __init__(self, port: str = "", mode: str = "rts"):
+    def __init__(self, port: str = "", mode: str = "rts",
+                 max_tx_s: float = MAX_TX_S):
         """
         port  — serial device path, e.g. '/dev/ttyUSB0' or 'COM3'
         mode  — one of 'none', 'rts', 'dtr', 'rts+dtr'
@@ -124,9 +206,14 @@ class PTTController:
         self.port = port
         self.mode = mode.lower().strip()
         self._ser  = None
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()   # the watchdog calls rx() holding it
         self._log  = None          # optional callable(direction, text)
+        self._on_alert = None      # optional callable(text): watchdog / can't unkey
         self.last_error = ""       # populated by open() on failure; "" on success
+        self.max_tx_s = max_tx_s
+        self._keyed = False
+        self._watchdog = None
+        self.watchdog_fired = False
 
     # ── Lifecycle ─────────────────────────────────────────────────
 
@@ -178,6 +265,8 @@ class PTTController:
     def close(self):
         """Release PTT and close the serial port."""
         with self._lock:
+            self._cancel_watchdog()
+            self._keyed = False
             if self._ser and self._ser.is_open:
                 try:
                     self._set_lines(False)   # ensure RX
@@ -190,17 +279,44 @@ class PTTController:
 
     def tx(self):
         """Assert PTT — key the transmitter."""
+        t0 = time.perf_counter()
         with self._lock:
             if self._ser and self._ser.is_open:
-                self._set_lines(True)
-                self._emit("PTT", f"TX  ({self.mode} HIGH on {self.port})")
+                try:
+                    self._set_lines(True)
+                except Exception as e:
+                    self._emit("PTT", f"*** PTT port {self.port} did not key: "
+                                      f"{e} ***")
+                    return
+                self._keyed = True
+                self._note_keyed()
+                self._start_watchdog()
+                self._emit("PTT", f"TX  ({self.mode} HIGH on {self.port})"
+                                  f"{_took(t0)}")
 
     def rx(self):
         """Release PTT — return to receive."""
+        t0 = time.perf_counter()
+        msg = ""
         with self._lock:
+            self._cancel_watchdog()
             if self._ser and self._ser.is_open:
-                self._set_lines(False)
-                self._emit("PTT", f"RX  ({self.mode} LOW on {self.port})")
+                try:
+                    self._set_lines(False)
+                    was_keyed, self._keyed = self._keyed, False
+                    self._emit("PTT", f"RX  ({self.mode} LOW on {self.port})"
+                                      f"{_took(t0)}")
+                    if was_keyed:
+                        self._note_unkeyed()
+                except Exception as e:
+                    # A USB serial port knocked out (stray RF in the
+                    # cables, a cable pulled) can't be told to unkey.
+                    msg = (f"PTT port {self.port} could not unkey the radio "
+                           f"({e}). Check the radio NOW — it may still be "
+                           f"transmitting.")
+                    self._emit("PTT", f"*** {msg} ***")
+        if msg and self._on_alert:
+            self._on_alert(msg)
 
     def test(self, duration: float = 1.0):
         """
@@ -245,7 +361,6 @@ class PTTController:
 
 # ── CAT PTT through a rig-control program ─────────────────────────────────────
 
-MAX_TX_S     = 30.0   # watchdog: force PTT off after this long keyed (Bill, 2026-11-26)
 NET_TIMEOUT  = 2.0    # every flrig / rigctld call; tx()/rx() run on VARA's cmd thread
 RX_ATTEMPTS  = 3      # unkey is the one that must not fail
 
@@ -253,7 +368,7 @@ FLRIG_DEFAULT_PORT   = 12345
 RIGCTLD_DEFAULT_PORT = 4532
 
 
-class _NetPTT:
+class _NetPTT(_TxWatchdog):
     """
     Base for PTT keyed by a rig-control program over TCP.
 
@@ -318,6 +433,7 @@ class _NetPTT:
     # ── PTT control ───────────────────────────────────────────────
 
     def tx(self):
+        t0 = time.perf_counter()
         with self._lock:
             if not self._open:
                 return
@@ -334,10 +450,12 @@ class _NetPTT:
                                       f"{self._explain(e)} ***")
                     return
             self._keyed = True
+            self._note_keyed()
             self._start_watchdog()
-            self._emit("PTT", f"TX  ({self.KIND} {self.where})")
+            self._emit("PTT", f"TX  ({self.KIND} {self.where}){_took(t0)}")
 
     def rx(self):
+        t0 = time.perf_counter()
         with self._lock:
             if not self._open:
                 return
@@ -350,8 +468,11 @@ class _NetPTT:
                         self._connect()
                     self._set_ptt(False)
                     if self._get_ptt() is not True:   # None = can't tell
-                        self._keyed = False
-                        self._emit("PTT", f"RX  ({self.KIND} {self.where})")
+                        was_keyed, self._keyed = self._keyed, False
+                        self._emit("PTT", f"RX  ({self.KIND} {self.where})"
+                                          f"{_took(t0)}")
+                        if was_keyed:
+                            self._note_unkeyed()
                         return
                     last = "radio still reports TX"
                 except Exception as e:
@@ -367,34 +488,6 @@ class _NetPTT:
         time.sleep(duration)
         self.rx()
 
-    # ── Watchdog ──────────────────────────────────────────────────
-
-    def _start_watchdog(self):
-        self._cancel_watchdog()
-        if self.max_tx_s and self.max_tx_s > 0:
-            t = threading.Timer(self.max_tx_s, self._watchdog_expired)
-            t.daemon = True
-            self._watchdog = t
-            t.start()
-
-    def _cancel_watchdog(self):
-        t, self._watchdog = self._watchdog, None
-        if t is not None and t is not threading.current_thread():
-            t.cancel()
-
-    def _watchdog_expired(self):
-        with self._lock:
-            if not self._keyed:
-                return
-            self.watchdog_fired = True
-            msg = (f"PTT was keyed for {self.max_tx_s:.0f} s without a "
-                   f"PTT OFF — QtC released it (maximum TX time).")
-            self._emit("PTT", f"*** {msg} ***")
-            self._watchdog = None
-            self.rx()
-        if self._on_alert:
-            self._on_alert(msg)
-
     # ── Helpers ───────────────────────────────────────────────────
 
     def _describe(self) -> str:
@@ -405,7 +498,11 @@ class _NetPTT:
             return (f"connection refused — is {self.KIND} running, "
                     f"and listening on port {self.port}?")
         if isinstance(e, (socket.timeout, TimeoutError)):
-            return f"no answer within {NET_TIMEOUT:.0f} s"
+            # Windows doesn't refuse a closed localhost port at once: it
+            # retries for ~2 s, so "flrig isn't running" arrives here as a
+            # timeout. Give the same hint as the refused case (HP, 12-19).
+            return (f"no answer within {NET_TIMEOUT:.0f} s — is {self.KIND} "
+                    f"running, and listening on port {self.port}?")
         return str(e) or e.__class__.__name__
 
     def _emit(self, direction: str, text: str):

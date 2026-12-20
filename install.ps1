@@ -162,6 +162,10 @@ if (Test-Path "VERSION") {
 if (Test-Path "LICENSE") {
     Copy-Item "LICENSE" "$INSTALL_DIR\LICENSE" -Force
 }
+# PDF copy of the User Manual (Help -> User Manual), when the release has one.
+if (Test-Path "QtC-User-Manual.pdf") {
+    Copy-Item "QtC-User-Manual.pdf" "$INSTALL_DIR\QtC-User-Manual.pdf" -Force
+}
 Write-Host "  Files installed." -ForegroundColor Green
 
 # Restore database backup if no existing db

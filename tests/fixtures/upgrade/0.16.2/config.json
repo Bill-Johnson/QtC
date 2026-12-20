@@ -1,0 +1,141 @@
+{
+    "app": {
+        "auto_check_mail": true,
+        "dark_mode": true,
+        "data_dir": "data",
+        "download_prompt": true,
+        "font_size": 12,
+        "keyring_keys": [],
+        "last_bbs_index": 2,
+        "max_message_size_kb": 75,
+        "page_limit": 15,
+        "text_codec": "cp437",
+        "use_keyring": false
+    },
+    "bbs_list": [
+        {
+            "bw": "2300",
+            "callsign": "N0BBS-1",
+            "freq": "7.1032",
+            "name": "N0BBS HF",
+            "notes": "fixture hf",
+            "page_limit": 15,
+            "transport": "vara_hf"
+        },
+        {
+            "bw": "wide",
+            "callsign": "N0BBS-1",
+            "freq": "145.050",
+            "name": "N0BBS FM",
+            "notes": "fixture fm",
+            "page_limit": 30,
+            "transport": "vara_fm"
+        },
+        {
+            "callsign": "N0BBS",
+            "host": "bbs.example.net",
+            "login_id": "cc5dfc772a55",
+            "name": "N0BBS Telnet",
+            "notes": "fixture telnet",
+            "page_limit": 0,
+            "password": "fixture-pw",
+            "telnet_port": 8010,
+            "telnet_user": "KN0CALL",
+            "transport": "telnet"
+        },
+        {
+            "agw_port": 8000,
+            "agw_radio_port": 0,
+            "callsign": "W1XYZ-1",
+            "freq": "145.010",
+            "name": "W1XYZ packet",
+            "notes": "fixture direwolf",
+            "page_limit": 10,
+            "transport": "direwolf"
+        },
+        {
+            "agw_port": 8100,
+            "agw_radio_port": 1,
+            "callsign": "K0ABC-7",
+            "host": "127.0.0.1",
+            "name": "K0ABC SM",
+            "notes": "fixture soundmodem",
+            "page_limit": 25,
+            "transport": "soundmodem"
+        }
+    ],
+    "bbs_paging": {
+        "N0CALL@N0BBS-1": {
+            "set_at": "2026-11-20T12:00:00Z",
+            "value": 20
+        }
+    },
+    "bulletins": {
+        "auto_category_update": {
+            "known_categories": [
+                [
+                    "WX",
+                    4
+                ],
+                [
+                    "SITREP",
+                    2
+                ],
+                [
+                    "ARES",
+                    7
+                ]
+            ],
+            "last_lc_at": "2026-11-01T10:00:00Z"
+        },
+        "check_on_connect": true,
+        "subscriptions": [
+            "SITREP",
+            "WX"
+        ]
+    },
+    "mail_call": {
+        "bbs_key": {
+            "callsign": "N0BBS",
+            "host": "bbs.example.net",
+            "transport": "telnet"
+        },
+        "custom_times": [
+            "07:15",
+            "19:45"
+        ],
+        "enabled": true,
+        "every_n_hours": 6,
+        "responsibility_accepted_rf_version": 1,
+        "schedule_mode": "custom",
+        "time_zone": "local"
+    },
+    "ptt": {
+        "flrig_host": "127.0.0.1",
+        "flrig_port": 12345,
+        "mode": "com",
+        "port": "/dev/ttyUSB0",
+        "rigctld_host": "127.0.0.1",
+        "rigctld_port": 4532,
+        "signal": "dtr"
+    },
+    "user": {
+        "callsign": "N0CALL",
+        "home_bbs": "N0BBS.#NIN.IN.USA.NOAM",
+        "name": "Pat",
+        "qth": "Anytown, ST",
+        "zip": "12345"
+    },
+    "vara": {
+        "fm_cmd_port": 8400,
+        "fm_data_port": 8401,
+        "fm_host": "127.0.0.1",
+        "hf_cmd_port": 8300,
+        "hf_data_port": 8301,
+        "hf_host": "127.0.0.1"
+    },
+    "visited_bbs": {
+        "N0CALL@N0BBS-1": true,
+        "N0CALL@W1XYZ-1": true
+    }
+}

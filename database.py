@@ -1,4 +1,4 @@
-# QtC v0.16.2-beta — database.py  (built 2026-12-09)
+# QtC v1.0.0-dev — database.py  (built 2026-12-09)
 # VARA BBS Client — A modern BBS client for LinBPQ/BPQ32 nodes
 # via VARA HF, VARA FM, and Telnet.
 #
