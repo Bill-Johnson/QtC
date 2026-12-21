@@ -96,14 +96,21 @@ check("real finder: PDF in the install/data folder is found",
       real_find() in (app_pdf, in_tree), real_find())
 os.remove(app_pdf)
 
-for label, url in [("What's &New", M.HELP_RELEASE_URL),
+for label, url in [("What's &New", M.whats_new_url()),
                    ("&Report a Problem", M.HELP_ISSUES_URL)]:
     opened.clear()
     by_text[label].trigger()
     check(f"{label} opens {url}", opened == [url], opened)
 check("links point at the QtC repo on GitHub",
       all(u.startswith("https://github.com/Bill-Johnson/QtC/")
-          for u in (M.HELP_MANUAL_URL, M.HELP_RELEASE_URL, M.HELP_ISSUES_URL)))
+          for u in (M.HELP_MANUAL_URL, M.HELP_RELEASE_URL, M.HELP_DEV_NEWS_URL,
+                    M.HELP_ISSUES_URL)))
+check("What's New on a -dev build -> dev VERSION",
+      M.whats_new_url("1.0.0-dev") == M.HELP_DEV_NEWS_URL
+      and M.HELP_DEV_NEWS_URL.endswith("/blob/dev/VERSION"), M.whats_new_url("1.0.0-dev"))
+check("What's New on a release -> latest release",
+      M.whats_new_url("1.0.0") == M.HELP_RELEASE_URL
+      and M.whats_new_url("0.16.2-beta") == M.HELP_RELEASE_URL)
 
 by_text["&About QtC"].trigger()
 dlg = w._about_dlg

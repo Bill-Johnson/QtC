@@ -52,7 +52,16 @@ QTC_REPO_URL     = "https://github.com/Bill-Johnson/QtC"
 HELP_MANUAL_URL  = QTC_REPO_URL + "/wiki"
 MANUAL_PDF_NAME  = "QtC-User-Manual.pdf"
 HELP_RELEASE_URL = QTC_REPO_URL + "/releases/latest"
+# A -dev build runs from a clone of dev, which is ahead of every release, so
+# its What's New is the dev branch's VERSION file (Bill 2026-12-20).
+HELP_DEV_NEWS_URL = QTC_REPO_URL + "/blob/dev/VERSION"
 HELP_ISSUES_URL  = QTC_REPO_URL + "/issues"
+
+
+def whats_new_url(version=APP_VERSION):
+    """Help -> What's New: the dev VERSION file on -dev builds, else the
+    latest GitHub release."""
+    return HELP_DEV_NEWS_URL if version.endswith("-dev") else HELP_RELEASE_URL
 
 # AX.25 packet modems reached over AGW — transport key -> display name.
 AGW_MODEMS = {"direwolf": "Direwolf", "soundmodem": "(Qt)SoundModem"}
@@ -5967,7 +5976,7 @@ class MainWindow(QMainWindow):
         act_manual = QAction("📖  User &Manual", self)
         act_manual.triggered.connect(self._on_user_manual)
         act_news = QAction("What's &New", self)
-        act_news.triggered.connect(lambda: self._open_help_url(HELP_RELEASE_URL))
+        act_news.triggered.connect(lambda: self._open_help_url(whats_new_url()))
         act_issue = QAction("&Report a Problem", self)
         act_issue.triggered.connect(lambda: self._open_help_url(HELP_ISSUES_URL))
         act_about = QAction("&About QtC", self)

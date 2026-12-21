@@ -20,7 +20,9 @@ WHAT THIS IS
 NEW
   - Help menu: User Manual (opens the PDF that ships with a release, or
     the latest manual on the GitHub wiki), What's New, Report a Problem,
-    and a refreshed About QtC box listing what QtC works with.
+    and a refreshed About QtC box listing what QtC works with. What's New
+    opens the latest release; on a -dev build it opens this file on the
+    dev branch instead.
   - Bulletins: the first connect to your Home BBS runs one LC, even with
     "Check for new bulletins on connect" off, so Settings > Bulletins
     already lists the categories. Nothing downloads until you tick some

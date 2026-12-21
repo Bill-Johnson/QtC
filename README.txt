@@ -30,7 +30,9 @@ New on dev since 0.16.2 (coming in v1.0)
   even with "Check for new bulletins on connect" off (nothing
   downloads). The list is re-checked every 10 days instead of 30.
   Bulletins come only from the Home BBS; with no Home BBS set there
-  are none
+  are none. Reset bulletin check state now works when the BBS entry
+  has an SSID (the usual case), and Mark All Read in a bulletin folder
+  marks the bulletins, not your Inbox
 - Status bar shows link speed and S/N during VARA HF / FM and Data2G
   sessions (it never worked before)
 - PTT: the maximum-transmit safety release now covers COM-port PTT too,
