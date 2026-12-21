@@ -1,4 +1,4 @@
-# QtC v1.0.0-dev — main_window.py  (built 2026-12-19)
+# QtC v1.0.0-dev — main_window.py  (built 2026-12-20)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 APP_VERSION = "1.0.0-dev"  # keep in sync with header comment
-BUILD_DATE  = "2026-12-19"  # keep in sync with the header's "(built …)" date
+BUILD_DATE  = "2026-12-20"  # keep in sync with the header's "(built …)" date
 """
 QtC — Main Window (PyQt6)
 v0.2 — Quick-connect bar, auto-download, terminal swap button
@@ -73,7 +73,7 @@ def vara_modem_names(config: dict = None, extra: str = "") -> list:
 AGW_DEFAULT_PORT = 8000   # Direwolf and QtSoundModem both default here
 from bbs_session import BBSSession, BBSMailSummary, DownloadAborted, SendAbandoned
 
-from database import MessageDatabase, ContactsDB
+from database import MessageDatabase, ContactsDB, forget_bulletins_seen
 import credentials
 
 # Carried on sig_yapp_error to mean "the user pressed Abort", which is not
@@ -2691,7 +2691,8 @@ class MailView(QWidget):
         self.btn_delete.setEnabled(False)
         is_bulletin = folder == "bulletins" or folder.startswith("bulletin:")
         is_notif    = folder == "notifications"
-        self.btn_mark_all_read.setVisible(folder == "inbox" or is_notif)
+        self.btn_mark_all_read.setVisible(
+            folder == "inbox" or is_notif or is_bulletin)
         # No composing or replying to bulletins or QtC notifications
         self.btn_new.setVisible(not is_bulletin and not is_notif)
         self.btn_reply.setVisible(not is_bulletin and not is_notif)
@@ -3021,8 +3022,12 @@ class BulletinSelectDialog(_RememberSize, QDialog):
         btns = QDialogButtonBox()
         btn_dl   = btns.addButton("📥  Download Selected",
                                    QDialogButtonBox.ButtonRole.AcceptRole)
-        btn_skip = btns.addButton("⏭  Skip Bulletins This Session",
+        # Skipped bulletins are tombstoned: never offered again until
+        # Settings → Bulletins → Reset. "This Session" misled (2026-12-20).
+        btn_skip = btns.addButton("⏭  Skip These Bulletins",
                                    QDialogButtonBox.ButtonRole.RejectRole)
+        btn_skip.setToolTip("Not offered again. Settings → Bulletins → "
+                            "Reset brings them back.")
         btns.accepted.connect(self.accept)
         btns.rejected.connect(self.reject)
         layout.addWidget(btns)
@@ -3958,8 +3963,8 @@ class SettingsDialog(_RememberSize, QDialog):
             f"Reset bulletin check state for {home_bbs}?\n\n"
             f"This will:\n"
             f"  • Forget that you've checked bulletins on {home_bbs} "
-            f"before (so the next check will re-tombstone all but the "
-            f"2 newest per category, capping any backlog)\n"
+            f"before (so the next check keeps only the newest 2 or 3 "
+            f"per category, depending on the link, capping any backlog)\n"
             f"  • Clear all 'previously skipped' markers for {home_bbs} "
             f"(so bulletins you skipped before become eligible again)\n\n"
             f"This does NOT delete any downloaded bulletins from your "
@@ -3979,9 +3984,10 @@ class SettingsDialog(_RememberSize, QDialog):
         p = self.parent()
         if p is None:
             return
-        flag_key = f"bulletins_seen@{home_bbs}"
-        had_flag = (p.config.setdefault("visited_bbs", {})
-                    .pop(flag_key, None) is not None)
+        # Flags and tombstones are kept per BBS List entry (N0BBS-1), not
+        # per bare Home BBS call: clear them under any SSID (2026-12-20).
+        had_flag = forget_bulletins_seen(
+            p.config.setdefault("visited_bbs", {}), home_bbs) > 0
         try:
             n_tombs = p.db.clear_bulletin_tombstones_for_bbs(home_bbs)
         except Exception as e:
@@ -3990,7 +3996,8 @@ class SettingsDialog(_RememberSize, QDialog):
             return
         save_config(p.config)
         # Mirror into our snapshot so OK won't re-add the flag
-        self._cfg.setdefault("visited_bbs", {}).pop(flag_key, None)
+        forget_bulletins_seen(self._cfg.setdefault("visited_bbs", {}),
+                              home_bbs)
 
         QMessageBox.information(
             self, "Reset complete",
@@ -4052,8 +4059,8 @@ class SettingsDialog(_RememberSize, QDialog):
         "</ul>"
         "<p>If any of these fail, QtC will not know, and the radio may "
         "key anyway.</p>"
-        "<p>QtC is still <b>Beta</b>. Do not walk away from a radio on a "
-        "timer until you have built trust through supervised cycles first.</p>"
+        "<p>Do not walk away from a radio on a timer until you have built "
+        "trust through supervised cycles first.</p>"
     )
 
     def _build_mailcall_tab(self) -> QWidget:
@@ -8243,6 +8250,12 @@ class MainWindow(QMainWindow):
         if folder == "notifications":
             self.db.mark_all_notifications_read()
             self._refresh_folder("notifications")
+        elif folder == "bulletins" or folder.startswith("bulletin:"):
+            # A category folder marks that category; 📋 Bulletins marks
+            # them all (Bill 2026-12-20). Used to mark the Inbox here.
+            self.db.mark_bulletins_read(
+                folder.split(":", 1)[1] if ":" in folder else None)
+            self._refresh_folder(folder)
         else:
             self.db.mark_all_read()
             self._refresh_folder("inbox")
@@ -8891,7 +8904,7 @@ class MainWindow(QMainWindow):
             ("Ctrl+R",           "Reply"),
             ("Ctrl+F",           "Search"),
             ("Ctrl+Shift+M",     "Mark all read"),
-            ("Ctrl+Shift+O",     "Send outbox now"),
+            ("Ctrl+Shift+O",     "Send / Receive"),
             ("F1",               "This cheat sheet"),
             ("Ctrl+Q",           "Quit"),
         ]

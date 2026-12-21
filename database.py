@@ -1,4 +1,4 @@
-# QtC v1.0.0-dev — database.py  (built 2026-12-09)
+# QtC v1.0.0-dev — database.py  (built 2026-12-20)
 # VARA BBS Client — A modern BBS client for LinBPQ/BPQ32 nodes
 # via VARA HF, VARA FM, and Telnet.
 #
@@ -176,6 +176,27 @@ def init_db(db_file=None):
 
 
 # ── Contacts / Address Book ───────────────────────────────────────────────────
+
+def bulletin_home_base(home_bbs: str) -> str:
+    """N0BBS.#REGION.ST.USA.NOAM / N0BBS-1 / n0bbs → N0BBS ('' if blank)."""
+    return (home_bbs or "").strip().upper().split(".")[0].split("-")[0]
+
+
+def forget_bulletins_seen(visited: dict, home_bbs: str) -> int:
+    """Drop the 'first bulletin check done' flags of the Home BBS from a
+    config's visited_bbs dict, under ANY SSID (they are stored as
+    bulletins_seen@<BBS List callsign>, e.g. bulletins_seen@N0BBS-1).
+    Returns how many were removed. Used by the bulletin reset."""
+    base = bulletin_home_base(home_bbs)
+    if not base or not isinstance(visited, dict):
+        return 0
+    keys = [k for k in visited
+            if k.upper() == f"BULLETINS_SEEN@{base}"
+            or k.upper().startswith(f"BULLETINS_SEEN@{base}-")]
+    for k in keys:
+        visited.pop(k, None)
+    return len(keys)
+
 
 class ContactsDB:
     def __init__(self, db_path: str):
@@ -523,15 +544,38 @@ class MessageDatabase:
             """, [(m.msg_number, bbs_id) for m in items])
 
     def clear_bulletin_tombstones_for_bbs(self, home_bbs: str) -> int:
-        """Clear all tombstones whose bbs_id ends with '@<home_bbs>'.
-        Returns the number of rows deleted. Does NOT delete any rows from
-        the bulletins table — downloaded bulletins remain in the user's
-        folders. Used by the Bulletins-tab 'recover a lost bulletin' reset."""
-        pattern = f"%@{home_bbs}"
+        """Clear the tombstones of the Home BBS, under ANY SSID. Returns the
+        number of rows deleted. Does NOT delete any rows from the bulletins
+        table — downloaded bulletins remain in the user's folders. Used by
+        the Bulletins-tab 'recover a lost bulletin' reset.
+
+        Tombstones are stored as MYCALL@<BBS List callsign>, e.g.
+        N0CALL@N0BBS-1, while Home BBS is the bare or hierarchical call
+        (N0BBS / N0BBS.#REGION.ST.USA.NOAM). Until 2026-12-20 this matched
+        '%@N0BBS' only, so with an SSID on the entry (the usual case) the
+        reset cleared nothing. Matching follows _is_home_bbs: base call."""
+        base = bulletin_home_base(home_bbs)
+        if not base:
+            return 0
         with self._conn() as conn:
             cur = conn.execute(
-                "DELETE FROM bulletin_tombstones WHERE bbs_id LIKE ?",
-                (pattern,))
+                "DELETE FROM bulletin_tombstones "
+                "WHERE UPPER(bbs_id) LIKE ? OR UPPER(bbs_id) LIKE ?",
+                (f"%@{base}", f"%@{base}-%"))
+            return cur.rowcount
+
+    def mark_bulletins_read(self, category: str = None) -> int:
+        """Mark bulletins read: one category, or every bulletin when
+        category is None. Returns how many changed. ✓ Mark All Read in a
+        bulletin folder (2026-12-20; it used to mark the Inbox there)."""
+        with self._conn() as conn:
+            if category:
+                cur = conn.execute(
+                    "UPDATE bulletins SET read=1 WHERE read=0 AND category=?",
+                    (category.upper(),))
+            else:
+                cur = conn.execute(
+                    "UPDATE bulletins SET read=1 WHERE read=0")
             return cur.rowcount
 
     # ── Local system messages ──────────────────────────────────────

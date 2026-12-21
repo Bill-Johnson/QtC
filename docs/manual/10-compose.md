@@ -17,6 +17,8 @@ out at your next connect.
 QtC won't close the window until **To (callsign):** and **Subject:** are filled in. If
 one is blank, it says which and puts the cursor there, and nothing you typed is lost.
 
+`[SHOT: Compose window, a personal message with Type: Personal (P)]`
+
 ## The fields
 
 | Field | What to put there |
@@ -62,6 +64,8 @@ Select a message and click **↩ Reply** (or press **Ctrl+R**). Compose opens wi
   its White Pages
 - **Subject** starting with `Re:`
 - the original message quoted under **--- Original ---**, each line starting with `>`
+
+`[SHOT: a reply in Compose, from a message on the Pi BBS]`
 
 Trim the quote down to what matters before you send. Every line goes over the air.
 
@@ -109,6 +113,8 @@ Each message moves to **📨 Sent** once the BBS takes it.
 
 **Changed your mind?** A message in the Outbox can be deleted with **🗑 Delete** until it
 goes out. Once it's sent, it's on the BBS network and can't be pulled back from QtC.
+
+`[SHOT: the "message(s) waiting in outbox — send now?" window]`
 
 ## Next
 

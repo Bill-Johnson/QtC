@@ -70,29 +70,105 @@ handles 1200 baud (VHF/UHF FM) and 300 baud (HF) packet. On Windows, download th
 from its Releases page and extract it; on Linux, install it from your package manager.
 
 Direwolf reads its settings from a text file, `direwolf.conf`, in its folder. Open it in
-Notepad and make sure these lines are there (a `#` at the start of a line turns it off):
+Notepad (Windows) or a text editor (Linux). A `#` at the start of a line turns that line
+off. The two examples below are based on TheModernHam's Direwolf guide (Appendix E),
+with the lines QtC needs added. Use the HF one **or** the VHF one, not both.
+
+**First, find your sound card and PTT port:**
+
+- **Windows:** start `direwolf.exe` once and close it. It lists your audio devices with
+  a number each; put the input (microphone) and output (speaker) numbers on the
+  `ADEVICE` line, for example `ADEVICE 2 3`. Your interface's COM port is in **Device
+  Manager → Ports (COM & LPT)**.
+- **Linux:** run `arecord -l` and note the card and device numbers: card 1, device 0 is
+  `ADEVICE plughw:1,0`. The PTT port is usually `/dev/ttyUSB0` (Appendix B shows a name
+  that doesn't change). Your user needs to be in the `dialout` and `audio` groups.
+- **PTT signal:** a Digirig uses `RTS`; some interfaces need `DTR` or `RTS DTR`.
+
+**VHF/UHF FM, 1200 baud:**
 
 ```
-ADEVICE  USB                 # part of your sound card's name; see Direwolf's guide
-CHANNEL  0
-MYCALL   N0CALL              # your callsign
-MODEM    1200                # 1200 for VHF/UHF FM, 300 for HF
-PTT      COM3 RTS            # your interface's COM port; Digirig = RTS
-AGWPORT  8000
-MAXV22   0
+ADEVICE   2 3              # Windows: input and output numbers
+#ADEVICE  plughw:1,0       # Linux: use this one instead
+ACHANNELS 1
+CHANNEL   0
+MYCALL    N0CALL           # your callsign
+MODEM     1200
+PTT       COM3 RTS         # Linux: PTT /dev/ttyUSB0 RTS
+AGWPORT   8000             # QtC connects here
+
+TXDELAY   25
+TXTAIL    15
+DWAIT     0
+RETRY     5
+FRACK     3
+MAXFRAME  7
+EMAXFRAME 14
+PACLEN    128
+MAXV22    0
+FULLDUP   OFF
 ```
 
-`[CHECK: ADEVICE example on Windows — Direwolf lists device numbers at startup]`
+**HF, 300 baud:**
 
+```
+ADEVICE   2 3              # Windows: input and output numbers
+#ADEVICE  plughw:1,0       # Linux: use this one instead
+ACHANNELS 1
+CHANNEL   0
+MYCALL    N0CALL           # your callsign
+MODEM     300 1600:1800 7@30 /4 D
+PTT       COM3 RTS         # Linux: PTT /dev/ttyUSB0 RTS
+AGWPORT   8000             # QtC connects here
+
+TXDELAY   50
+TXTAIL    30
+DWAIT     0
+PERSIST   60
+SLOTTIME  20
+RETRY     10
+FRACK     5
+MAXFRAME  1
+EMAXFRAME 1
+PACLEN    64
+MAXV22    0
+FULLDUP   OFF
+```
+
+What the lines mean, briefly:
+
+- **`MODEM 300 1600:1800 7@30 /4 D`** is the usual HF packet modem, set up to be easy on
+  older computers. TheModernHam's guide also gives `MODEM 300 1600:1800 6@30 /1 E`, which
+  decodes slightly better but uses much more CPU.
 - **`PTT`**: for packet, **Direwolf keys the radio**, not QtC. Leave QtC's
-  **Settings → 🎙️ PTT** at **None**.
-
-  `[SHOT: direwolf.conf with the PTT line]`
+  **Settings → 🎙️ PTT** at **None**. VOX is too slow for connected packet; use a PTT
+  line if your interface has one.
 - **`MAXV22 0`** matters. Without it, Direwolf tries the newer AX.25 v2.2 first; most
-  HF BBSes answer only v2.0, and after that fallback Direwolf can reset the link in the
+  BBSes answer only v2.0, and after that fallback Direwolf can reset the link in the
   middle of a session. If that happens, QtC stops and tells you so.
+- **`TXDELAY` / `TXTAIL`**: if the BBS doesn't seem to hear the start or end of your
+  packets, raise both by about 10 (up to 50).
+- **`PACLEN`, `MAXFRAME`, `FRACK`, `RETRY`**: smaller, fewer and more patient on HF,
+  where the link is slow and noisy.
+- Leave out any `PBEACON` or iGate lines from Direwolf's sample file: QtC doesn't need
+  them.
 
-Save the file, then start Direwolf (double-click `direwolf.exe`). When it's ready, its
+**Audio levels:** set the computer's speaker (transmit) level so the radio's ALC barely
+moves. Direwolf reports the receive level of each packet it hears; aim for about 50.
+Some real lines from a BBS's Direwolf window (callsigns changed to N0CALL):
+
+```
+N0CALL audio level = 19(4/3)     __|||____    too low: turn the sender's audio up
+N0CALL audio level = 61(13/13)   _||||||__    good
+N0CALL audio level = 98(30/18)   _||||||__    on the high side: turn it down a little
+```
+
+The first number is the one to watch. Well under 30, or close to 100 and above, is
+worth fixing. To check your own transmit level, ask someone running Direwolf (often the
+sysop) what level they see from you.
+
+Save the file, then start Direwolf: double-click `direwolf.exe` on Windows, or run
+`direwolf -c direwolf.conf` on Linux. When it's ready, its
 window says it is waiting for an **AGW client** on port **8000**.
 
 **In QtC**, the BBS entry's **Transport** is **Direwolf**, **Host** `127.0.0.1`, **AGW
@@ -108,13 +184,22 @@ the connect request going out.
 UZ7HO's **SoundModem** (Windows) and **QtSoundModem** (Linux and Windows, by G8BPQ) are
 free packet modems with a window you set up by mouse.
 
-**In SoundModem** `[CHECK: menu names against SoundModem / QtSoundModem]`:
+**In SoundModem or QtSoundModem** (the two look much the same):
 
-1. **Settings → Devices**: pick your sound card for input and output. Set the **PTT
-   port** to your interface's COM port (Digirig: RTS). Tick **AGWPE Server Port**
-   **Enabled** and leave it at **8000**.
-2. **Settings → Modems**: for **Modem A**, choose **1200 bd** for VHF/UHF FM, or **300
-   bd** for HF.
+1. **Settings → Devices** opens the **Settings** window. Under **Sound Card**, pick your
+   interface for **Output device** and **Input device**. Under **Server setup**, leave
+   **AGWPE Server Port** at **8000** and tick its **Enabled**. Under **PTT Port**, set
+   **Select PTT port** to your interface's COM port. Click **OK**.
+2. **Modem A:** in the main window, the **A:** list picks the modem. Choose **AFSK AX.25
+   1200bd** for VHF/UHF FM, or a 300 baud modem for HF.
+
+**Tip:** on a slower computer, tick **Stop Waterfall on Minimize** in the same Settings
+window. The waterfall then stops drawing while the window is minimized, which saves
+processing power. `[CHECK: the same box in UZ7HO's SoundModem]`
+
+![SoundModem's Settings window, set up for a Digirig on COM13](images/SoundModem_Settings_Digirig.png)
+
+![SoundModem's main window, with modem A set to AFSK AX.25 1200bd](images/SoundModem_launched.png)
 
 As with Direwolf, **the modem keys the radio**: leave QtC's **Settings → 🎙️ PTT** at
 **None**.
@@ -122,7 +207,17 @@ As with Direwolf, **the modem keys the radio**: leave QtC's **Settings → 🎙�
 **In QtC**, the BBS entry's **Transport** is **(Qt)SoundModem**, **Host** `127.0.0.1`,
 **AGW Port** **8000**, **Channel** **0** (Modem A).
 
-`[SHOT: SoundModem and QtSoundModem settings]`
+**QtSoundModem** (Linux shown):
+
+![QtSoundModem's Settings window, set up for a SignaLink on HF. This one uses AGWPE port 8777, not 8000, and PTT None because the SignaLink keys by VOX.](images/QtSoundModem_Settings_HF_Signalink.png)
+
+![QtSoundModem's main window, with modem A set to AFSK AX.25 300bd for HF. The title bar shows its AGW and KISS ports (8777 and 8105 here).](images/QtSoundModem_Launch.png)
+
+![QtSoundModem's monitor while it hears packets on HF](images/QtSoundModem_Raw_Monitor.png)
+
+**Use the same AGW port in QtC as in the modem.** The usual one is **8000**, but if you
+change it (as in the QtSoundModem shots), put the same number in the BBS entry's **AGW
+Port**. QtSoundModem shows its ports in its title bar.
 
 ---
 
@@ -145,7 +240,7 @@ What happens when you connect:
 
 **Test it:** pick the Telnet BBS and click **⚡ Connect**.
 
-`[SHOT: a working Telnet connect, as an example]`
+![A Telnet login in the Terminal view: QtC types the username and password, the node puts it through to the BBS, and the BBS prompt comes back](images/Telnet_Login_Pi-BBS.png)
 
 ## Next
 

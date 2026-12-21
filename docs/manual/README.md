@@ -1,6 +1,6 @@
 # QtC User Manual
 
-For QtC 1.0. Work in progress: chapters 1–11 are drafted, the rest is to come.
+For QtC 1.0. Work in progress: chapters 1–18 are drafted, the rest is to come.
 
 ## Part 1 — Get on the air
 1. [Welcome to QtC](01-welcome.md)
@@ -15,10 +15,10 @@ For QtC 1.0. Work in progress: chapters 1–11 are drafted, the rest is to come.
 8. [The main window](08-main-window.md) · 9. [Reading mail](09-reading-mail.md) · 10. [Writing and sending](10-compose.md) · 11. [Address Book](11-address-book.md)
 
 ## Part 3 — Bulletins and more
-12. Bulletins · 13. Mail-Call !!! · 14. Terminal view and BBS commands · 15. Downloading files (YAPP)
+12. [Bulletins](12-bulletins.md) · 13. [Mail-Call !!!](13-mail-call.md) · 14. [Terminal view and BBS commands](14-terminal.md) · 15. [Downloading files (YAPP)](15-yapp.md)
 
 ## Part 4 — Help
-16. Troubleshooting (include: stray RF locking PTT on or wedging the USB/serial port, with many programs; ferrites, grounding, antenna placement, power) · 17. Settings reference · 18. Keyboard shortcuts
+16. [Troubleshooting](16-troubleshooting.md) · 17. [Settings reference](17-settings.md) · 18. [Keyboard shortcuts](18-shortcuts.md)
 
 ## Appendices
-A. Glossary · B. [Advanced setup](appendix-b-advanced-setup.md) · C. Experimental modems · D. Where QtC keeps your data · E. Links · F. Example BBS setups (real BBSes, to come)
+A. [Glossary](appendix-a-glossary.md) · B. [Advanced setup](appendix-b-advanced-setup.md) · C. Experimental modems · D. Where QtC keeps your data · E. [Resources](appendix-e-resources.md) · F. Example BBS setups (real BBSes, to come)

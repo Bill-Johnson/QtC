@@ -74,6 +74,8 @@ Packet length, retries and PTT for packet are set in the modem, not in QtC.
 | **Username:** | Your BBS username, from the sysop. **On LinBPQ it is case-sensitive**: type it exactly as given. |
 | **Password:** | Your BBS password. Tick **Show** to check what you typed. |
 
+![A Telnet entry for a BBS on the local network](images/Telnet_BBS_Add.png)
+
 Telnet sends your username and password **unencrypted** over the internet, so use a
 password you don't use anywhere else. QtC keeps it in its settings file, which only your
 own user account can read, on Windows and on Linux. (To keep it in the system keyring

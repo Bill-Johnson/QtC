@@ -36,9 +36,13 @@ NEW
     and a note in Debug after a long transmission.
   - SECURITY.md: supported versions, private reporting through GitHub's
     Security tab, and what QtC can and cannot protect.
-  - A draft User Manual in docs/manual (Part 1 and chapter 8 so far).
+  - A draft User Manual in docs/manual: chapters 1-18 and Appendices A
+    (Glossary), B (Advanced setup) and E (Resources), with screenshots.
+    Still a draft: some screenshots are still to come, Appendices C, D
+    and F aren't written yet, and it will get more read-throughs.
 
 CHANGED
+  - The Mail-Call RF responsibility text no longer says QtC is Beta.
   - Bulletins come only from your Home BBS. With no Home BBS set there
     are no bulletins and no Mail-Call, and those tabs are grayed out
     (a blank Home BBS used to mean bulletins from ANY BBS).
@@ -66,11 +70,22 @@ FIXED
     hanging up and sends nothing.
   - The Sent folder no longer shows rows as new (bold, blue dot).
   - CAT PTT: a timeout message on Windows says what to check.
+  - Settings > Bulletins > Reset bulletin check state did nothing when
+    the BBS List entry had an SSID (the usual case). It now clears the
+    skipped-bulletin markers and the first-check flag under any SSID.
+    Its confirmation now says the first check keeps 2 or 3 per category.
+  - Mark All Read in a bulletin folder marked the Inbox. It now marks
+    that category, or every bulletin in the top Bulletins folder.
+  - The bulletin window's "Skip Bulletins This Session" is now "Skip These
+    Bulletins": skipped bulletins are not offered again (Reset brings
+    them back).
+  - The F1 shortcut list called Ctrl+Shift+O "Send outbox now". It is
+    Send / Receive.
 
 TESTS
   - Upgrade test: 0.15.0 and 0.16.2 config.json + messages.db load with
     every setting, message and contact kept. New harnesses for the items
-    above; run_all 64/64.
+    above; run_all 65/65.
 
 
 ========================================================================

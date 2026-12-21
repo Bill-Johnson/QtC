@@ -45,7 +45,8 @@ Hold **Ctrl** and click to pick single messages, or click one and **Shift**-clic
 another to pick everything in between. That's handy for deleting a batch.
 
 **✓ Mark All Read** marks every message in your Inbox as read in one go. In **🔔
-Notifications** the same button marks the notifications instead.
+Notifications** the same button marks the notifications instead, and in a bulletin
+folder it marks bulletins (Chapter 12).
 
 ## Answering a message
 
