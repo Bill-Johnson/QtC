@@ -1,4 +1,4 @@
-# QtC v1.0.0-dev — main_window.py  (built 2026-12-20)
+# QtC v1.0.0-dev — main_window.py  (built 2026-12-21)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 APP_VERSION = "1.0.0-dev"  # keep in sync with header comment
-BUILD_DATE  = "2026-12-20"  # keep in sync with the header's "(built …)" date
+BUILD_DATE  = "2026-12-21"  # keep in sync with the header's "(built …)" date
 """
 QtC — Main Window (PyQt6)
 v0.2 — Quick-connect bar, auto-download, terminal swap button
@@ -7085,6 +7085,7 @@ class MainWindow(QMainWindow):
         self._send_total      = 0
         self._send_current    = 0
         self._send_done       = 0
+        self._send_rows       = []
         # A link that drops mid Send / Receive must not leave the flag set,
         # or the next one would be refused as "already running".
         self._sr_active       = False
@@ -8067,6 +8068,7 @@ class MainWindow(QMainWindow):
         # in the 2026-09-20 flow audit. (The progress pill no longer comes
         # from either of them — _run_send drives it as each send starts.)
         self._send_done    = 0
+        self._send_rows    = [row["id"] for row in pending]
         for i, row in enumerate(pending, 1):
             self.worker.do_send(
                 row["to_call"], row["subject"],
@@ -8076,10 +8078,17 @@ class MainWindow(QMainWindow):
     def _on_send_result(self, success: bool, to_call: str):
         total = getattr(self, "_send_total", 1) or 1
         if success:
-            for row in self.db.get_pending_outbox():
-                if row["to_call"].upper() == to_call.upper():
-                    self.db.mark_sent(row["id"])
-                    break
+            # Results come back in the order the batch went out, so this
+            # one belongs to row _send_done. Matching on the To call mixed
+            # up two messages to the same call: with the first failed and
+            # the second sent, the first was the one marked sent.
+            rows = getattr(self, "_send_rows", [])
+            done = getattr(self, "_send_done", 0)
+            row_id = rows[done] if done < len(rows) else next(
+                (r["id"] for r in self.db.get_pending_outbox()
+                 if r["to_call"].upper() == to_call.upper()), None)
+            if row_id is not None:
+                self.db.mark_sent(row_id)
             # Increment address book use count so this contact rises in dropdown
             self.cdb.increment_use(to_call)
             # The counter is driven from _run_send now, at the moment each

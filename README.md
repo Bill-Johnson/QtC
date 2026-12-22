@@ -28,6 +28,7 @@ Developed by **Bill Johnson KC9MTP** — Valparaiso, Indiana.
 - **PTT:** the maximum-transmit safety release now covers COM-port PTT too, at 35 s for every kind of PTT; a saved PTT port that isn't plugged in is kept instead of being switched or blanked
 - **Login:** Cancel stops a login at once, a failed login closes the radio link, and QtC tells you when the far end connects but never answers
 - **Windows:** no more 4–8 s freeze at start-up and on Settings → OK while VARA is closed
+- **Outbox:** with two messages to the same callsign waiting, a failed first send no longer gets the wrong one marked as sent
 - Refresh now no longer errors when pressed while a session is hanging up; the Sent folder never shows rows as new; the folder pane fits its longest label
 - **SECURITY.md**, and a draft **User Manual** in [docs/manual](docs/manual/README.md) (work in progress)
 

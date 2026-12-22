@@ -7,7 +7,7 @@ only place that records what changed and when.
 
 
 ========================================================================
-1.0.0-dev  (2026-12-20)  — development branch, not a release
+1.0.0-dev  (2026-12-21)  — development branch, not a release
 ========================================================================
 
 WHAT THIS IS
@@ -57,6 +57,10 @@ CHANGED
     dragged wider.
 
 FIXED
+  - Outbox: with two messages to the same callsign waiting, if the first
+    failed and the second went out, the wrong one was marked sent: the
+    failed one was never sent and the other went out twice. Each result
+    now goes to its own message.
   - The status bar's link speed and S/N never showed (and the bulletin
     download-time estimate read zero). They now show during VARA HF,
     VARA FM and Data2G sessions.
