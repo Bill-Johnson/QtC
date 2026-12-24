@@ -81,8 +81,9 @@ Appendix D lists exactly what is kept where, and how to back it up.
   Explorer address bar to find it.
 - **Linux / Pi:** run `./uninstall.sh` from the folder you installed from, and answer `y`.
   It removes QtC and its data folder, but first saves copies of your settings and mail to
-  `~/qtc_config_backup.json` and `~/qtc_messages_backup.db`. Delete those two files too
-  if you don't want to keep them.
+  `~/qtc_config_backup.json` and `~/qtc_messages_backup.db`, and moves any files you
+  downloaded from a BBS to `~/qtc_downloads_backup`. Delete those too if you don't want to
+  keep them.
 
 ## Only one copy at a time
 

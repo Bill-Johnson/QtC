@@ -60,5 +60,5 @@ underlined letter of the item you want.
 
 ## Next
 
-The appendices follow: a glossary, advanced setup, experimental modems, where QtC keeps
+The appendices follow: a glossary, advanced setup, emerging modems, where QtC keeps
 your data, resources, and example BBS setups.

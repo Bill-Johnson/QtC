@@ -5,7 +5,7 @@ everyday jobs: reading, writing and the Address Book.
 
 ![The main window in Mail view, before the first connect](images/Mail_View_Initial_Launch_after_settings_saved.png)
 
-`[SHOT: same window with the parts labeled 1–5, including the Mail-Call time in the status bar]`
+![The main window with its five parts numbered](images/Main_Demo_IMG_Option.png)
 
 The window has five parts:
 
@@ -123,7 +123,7 @@ messages download it shows progress, for example **3 / 7**. Over VARA HF, VARA F
 it also shows the link's speed and signal-to-noise ratio (S/N). If **Mail-Call** is on, it shows when the next
 check will run (Chapter 13).
 
-`[SHOT: status bar with Mail-Call on, showing the next check]`
+![The status bar with Mail-Call on, showing the next check](images/Mail_Call_Running.png)
 
 ## Working from the keyboard
 

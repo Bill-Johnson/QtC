@@ -21,4 +21,4 @@ For QtC 1.0. Work in progress: chapters 1–18 are drafted, the rest is to come.
 16. [Troubleshooting](16-troubleshooting.md) · 17. [Settings reference](17-settings.md) · 18. [Keyboard shortcuts](18-shortcuts.md)
 
 ## Appendices
-A. [Glossary](appendix-a-glossary.md) · B. [Advanced setup](appendix-b-advanced-setup.md) · C. Experimental modems · D. Where QtC keeps your data · E. [Resources](appendix-e-resources.md) · F. Example BBS setups (real BBSes, to come)
+A. [Glossary](appendix-a-glossary.md) · B. [Advanced setup](appendix-b-advanced-setup.md) · C. Emerging modems · D. Where QtC keeps your data · E. [Resources](appendix-e-resources.md) · F. Example BBS setups (real BBSes, to come)

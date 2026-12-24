@@ -16,6 +16,8 @@ you. New mail lands in the **📥 Inbox**, and the folder shows a count, for exa
 - **Once QtC has a message, the BBS counts it as read**, so it won't come down again on
   the next connect.
 
+![On your first visit, QtC asks which messages to download](images/PY_PN.png)
+
 QtC downloads only mail addressed to you. Bulletins have their own rules (Chapter 12).
 
 The status bar shows the download as it goes, for example **Downloading 3 new
@@ -73,12 +75,14 @@ words you searched for are highlighted in the reading pane.
 To go back to the normal list, click **✕** at the end of the search bar, or clear the
 search box.
 
-`[SHOT: search bar open, with a result highlighted in the reading pane]`
+![A search, with the folder list open and the matches highlighted](images/Main_Search_Tropical_Folder_Dropdown.png)
 
 ## Deleting messages
 
 Select one or more messages and click **🗑 Delete** (or press **Delete**). QtC asks
 first, for example **Remove 3 messages from local storage?**
+
+![QtC asks before it deletes a message](images/Message_Delete_Query.png)
 
 Deleting removes the messages **from QtC only**. It never deletes anything on the BBS.
 The BBS clears old mail out by itself, usually after about 30 days.

@@ -28,6 +28,16 @@ if [ -f "$INSTALL_DIR/data/messages.db" ]; then
     cp "$INSTALL_DIR/data/messages.db" "$HOME/qtc_messages_backup.db"
     echo "→ Database saved to ~/qtc_messages_backup.db"
 fi
+# Files downloaded from BBSes. If they can't be moved, stop: the next
+# step deletes the folder they are in.
+DL_BACKUP="$HOME/qtc_downloads_backup"
+[ -e "$DL_BACKUP" ] && DL_BACKUP="$DL_BACKUP-$(date +%Y%m%d-%H%M%S)"
+if [ -n "$(ls -A "$INSTALL_DIR/downloads" 2>/dev/null)" ]; then
+    mv "$INSTALL_DIR/downloads" "$DL_BACKUP" || {
+        echo "Could not save your downloads folder. Nothing was removed."; exit 1; }
+    chmod 700 "$DL_BACKUP"
+    echo "→ Downloads saved to $DL_BACKUP"
+fi
 
 [ -d "$INSTALL_DIR" ]         && rm -rf "$INSTALL_DIR"         && echo "→ Removed $INSTALL_DIR"
 [ -f "$BIN_DIR/qtc" ]         && rm -f  "$BIN_DIR/qtc"         && echo "→ Removed $BIN_DIR/qtc"

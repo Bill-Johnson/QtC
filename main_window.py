@@ -1,4 +1,4 @@
-# QtC v1.0.0-dev — main_window.py  (built 2026-12-21)
+# QtC v1.0.0-dev — main_window.py  (built 2026-12-23)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 APP_VERSION = "1.0.0-dev"  # keep in sync with header comment
-BUILD_DATE  = "2026-12-21"  # keep in sync with the header's "(built …)" date
+BUILD_DATE  = "2026-12-23"  # keep in sync with the header's "(built …)" date
 """
 QtC — Main Window (PyQt6)
 v0.2 — Quick-connect bar, auto-download, terminal swap button
@@ -41,6 +41,7 @@ from PyQt6.QtGui import (QFont, QColor, QTextCursor, QPalette, QAction, QPixmap,
 
 from transport import TelnetTransport
 from transport import VARA_MODEMS, vara_address, entry_vara_address
+from transport import bbs_entry_key, find_bbs_entry
 from transport import ConnectCancelled
 
 # Help-menu links. They only open the user's web browser; QtC itself makes
@@ -2914,9 +2915,13 @@ class MailView(QWidget):
 
         self.preview_body.setExtraSelections(selections)
 
-        # Scroll to first match
+        # Scroll to first match. Only move the cursor there: selecting the
+        # word would cover its amber with the system selection color, which
+        # is a pale gray-blue on Windows.
         if selections:
-            self.preview_body.setTextCursor(selections[0].cursor)
+            first = QTextCursor(selections[0].cursor)
+            first.setPosition(first.selectionStart())
+            self.preview_body.setTextCursor(first)
 
     def mark_row_read(self, row: int):
         """Remove bold and unread marker from a table row.
@@ -4323,12 +4328,19 @@ class SettingsDialog(_RememberSize, QDialog):
         combo = self.combo_mc_connection
         combo.blockSignals(True)
         combo.clear()
-        for entry in matching:
-            combo.addItem(self._mc_entry_label(entry), userData=entry)
-        for i, entry in enumerate(matching):
-            if self._mc_entry_key(entry) == want:
-                combo.setCurrentIndex(i)
-                break
+        labels = [self._mc_entry_label(e) for e in matching]
+        for entry, label in zip(matching, labels):
+            if labels.count(label) > 1:
+                # Same BBS on the same modem, e.g. two bands: the name and
+                # frequency are what the user can tell them apart by.
+                freq = str(entry.get("freq") or "").strip()
+                extra = [str(entry.get("name") or "").strip(),
+                         f"{freq} MHz" if freq else ""]
+                label = " — ".join([label] + [x for x in extra if x])
+            combo.addItem(label, userData=entry)
+        idx = find_bbs_entry(matching, want)
+        if idx >= 0:
+            combo.setCurrentIndex(idx)
         combo.blockSignals(False)
 
         self.lbl_mc_home.setText(home or "(not set — configure in My Station)")
@@ -4541,11 +4553,7 @@ class SettingsDialog(_RememberSize, QDialog):
     @staticmethod
     def _mc_entry_key(entry: dict) -> dict:
         """Composite key that survives bbs_list reorders/edits."""
-        return {
-            "callsign":  entry.get("callsign", "").upper(),
-            "transport": entry.get("transport", ""),
-            "host":      entry.get("host", ""),
-        }
+        return bbs_entry_key(entry)
 
     def _mc_selected_entry(self):
         """The bbs_list entry the user has currently selected, or None."""
@@ -5602,14 +5610,9 @@ class MailCallScheduler(QObject):
     def _find_entry(self):
         cfg = self._get_config()
         key = (cfg.get("mail_call", {}) or {}).get("bbs_key") or {}
-        if not key.get("callsign"):
-            return None
-        for e in cfg.get("bbs_list", []):
-            if (e.get("callsign", "").upper() == key.get("callsign", "")
-                and e.get("transport", "")    == key.get("transport", "")
-                and e.get("host", "")         == key.get("host", "")):
-                return e
-        return None
+        entries = cfg.get("bbs_list", [])
+        i = find_bbs_entry(entries, key)
+        return entries[i] if i >= 0 else None
 
     def _validate(self):
         """
@@ -5857,6 +5860,18 @@ class MainWindow(QMainWindow):
         self._mc_retry_timer = QTimer(self)
         self._mc_retry_timer.setInterval(1000)   # 1s status countdown tick
         self._mc_retry_timer.timeout.connect(self._mc_retry_tick)
+        self._mc_link_timer = QTimer(self)       # see _mc_wait_for_link
+        self._mc_link_timer.setInterval(500)
+        self._mc_link_timer.timeout.connect(self._mc_link_tick)
+        self._mc_link_deadline = None
+        # The toolbar as the user left it, and as Mail-Call set it. None =
+        # nothing to put back.
+        self._mc_toolbar_before = None
+        self._mc_toolbar_set    = None
+        self._mc_firing         = False   # _on_connect called by Mail-Call
+        self._mc_putback_timer  = QTimer(self)
+        self._mc_putback_timer.setInterval(500)
+        self._mc_putback_timer.timeout.connect(self._mc_put_toolbar_back)
         self._restore_window_state()
 
     # ── Remembered sizes (2026-11-22) ─────────────────────────────
@@ -6654,6 +6669,13 @@ class MainWindow(QMainWindow):
     # ── Connection ────────────────────────────────────────────────
 
     def _on_connect(self):
+        if self._mc_active_entry is not None and not self._mc_firing:
+            # The user clicked Connect between Mail-Call's tries: this is
+            # their session, to the BBS the toolbar shows right now.
+            self._on_log("[SCHED] Mail-Call: Connect clicked — this run is "
+                         "dropped, the next one is at its usual time")
+            self._mc_toolbar_before = None
+            self._mc_end_retry()
         entry     = self._get_active_bbs_entry()
         transport = entry.get("transport", "vara_hf")
 
@@ -6671,8 +6693,7 @@ class MainWindow(QMainWindow):
             where = f"{entry['host']}:{entry['telnet_port']}"
             if self._mc_active_entry is not None:
                 self._on_log(f"[SCHED] Skipped — no Telnet login saved for {where}")
-                self._mc_active_entry  = None
-                self._mc_session_owned = False
+                self._mc_end_retry()
                 return
             QMessageBox.information(self, "No Telnet login",
                 f"No Telnet login is saved for {where}.\n\n"
@@ -6751,7 +6772,10 @@ class MainWindow(QMainWindow):
                 self.worker.modem_port_retry = _VT.PORT_RETRY_RESET
 
         # Remember this BBS so it pre-selects on next launch
-        self.config.setdefault("app", {})["last_bbs_index"] = self.bbs_combo.currentIndex()
+        # (not for a Mail-Call run: that's not the user's pick)
+        if not self._mc_firing:
+            self.config.setdefault("app", {})["last_bbs_index"] = (
+                self.bbs_combo.currentIndex())
         save_config(self.config)
 
         if self._lc_only_pending:
@@ -7124,6 +7148,18 @@ class MainWindow(QMainWindow):
         os.makedirs(d, exist_ok=True)
         return d
 
+    def _last_download_dir(self) -> str:
+        """The folder picked for the last download (Bill, 2026-12-22), or
+        QtC's own when there is none or it's gone (USB stick unplugged)."""
+        d = self.config.get("app", {}).get("download_dir") or ""
+        return d if os.path.isdir(d) else self._downloads_dir
+
+    def _remember_download_dir(self, d: str):
+        app = self.config.setdefault("app", {})
+        if app.get("download_dir") != d:
+            app["download_dir"] = d
+            save_config(self.config)
+
     def _on_get_file_clicked(self):
         """
         Show the YAPP download dialog.
@@ -7150,7 +7186,7 @@ class MainWindow(QMainWindow):
         form.addRow("Filename:", filename_edit)
 
         savedir_row = QHBoxLayout()
-        savedir_edit = QLineEdit(self._downloads_dir)
+        savedir_edit = QLineEdit(self._last_download_dir())
         savedir_edit.setToolTip("Local directory where the file will be saved.")
         browse_btn = QPushButton("Browse…")
         browse_btn.setFixedWidth(72)
@@ -7207,6 +7243,7 @@ class MainWindow(QMainWindow):
 
         filename = filename_edit.text().strip()
         save_dir = savedir_edit.text().strip() or self._downloads_dir
+        self._remember_download_dir(save_dir)
 
         # A file transfer runs to completion once it starts — there is no
         # Abort for it (see _ABORT_TIP_YAPP), and over RF that is real
@@ -8474,13 +8511,35 @@ class MainWindow(QMainWindow):
         self._on_log(
             f"[SCHED] Mail-Call: {name} not answering on {where} — "
             f"warned at Settings save")
-        QMessageBox.warning(self, "Mail-Call: modem not running",
-            f"Mail-Call is set to connect to {entry.get('callsign', '?')} "
-            f"through {name}, but nothing is answering on {where}. "
-            f"{name} doesn't seem to be running.\n\n"
-            f"Start {name} before the next Mail-Call{when}. If it is still "
-            f"down then, Mail-Call retries a few times without "
-            f"transmitting and waits for the following slot.")
+        self._mc_modem_warning_box(
+            name, where, str(entry.get("callsign", "?")), when).exec()
+
+    def _mc_modem_warning_box(self, name: str, where: str,
+                              call: str, when: str) -> QMessageBox:
+        """The "modem not running" warning, in the red of the Mail-Call
+        tab's "armed" note. It follows straight after "Settings Saved" and
+        used to look just like it, so it was easy to click away
+        (Bill, 2026-12-23)."""
+        name, where, call = (html.escape(s) for s in (name, where, call))
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("Mail-Call: modem not running")
+        box.setTextFormat(Qt.TextFormat.RichText)
+        box.setText(
+            f"<p style='font-size:16pt; font-weight:bold'>"
+            f"{name} is not running</p>"
+            f"<p>Mail-Call is set to connect to <b>{call}</b> through "
+            f"{name}, but nothing is answering on {where}.</p>"
+            f"<p><b>Start {name} before the next Mail-Call{when}.</b></p>"
+            f"<p>If it is still down then, Mail-Call retries a few times "
+            f"without transmitting and waits for the following slot.</p>")
+        if self.config.get("app", {}).get("dark_mode", False):
+            bg, fg = "#3a1414", "#ffc8c8"
+        else:
+            bg, fg = "#fde4e4", "#7a1010"
+        box.setStyleSheet(f"QMessageBox {{ background:{bg}; }} "
+                          f"QMessageBox QLabel {{ background:{bg}; color:{fg}; }}")
+        return box
 
     def _modem_not_running(self, entry: dict):
         """(modem name, "host:port") when the entry's modem program isn't
@@ -8516,6 +8575,10 @@ class MainWindow(QMainWindow):
     MC_RETRY_SECONDS      = 180    # 3 minutes between attempts (busy or fail)
     MC_MAX_TRIES          = 5      # combined budget per slot (busy + connect-fail)
     MC_SLOT_DEADLINE_SECS = 1200   # 20-minute wall-clock cap per slot
+    # VARA HF reports BUSY within a fraction of a second of a new link
+    # (Bill's log, 2026-12-23).
+    MC_LISTEN_SECS        = 3      # linked this long before trusting "clear"
+    MC_LINK_WAIT_SECS     = 10     # modem not linked by then: try the connect
 
     def _mc_handle_fire(self, entry: dict):
         """
@@ -8556,7 +8619,7 @@ class MainWindow(QMainWindow):
             self._mc_tries_used = 1
             self._mc_do_connect(entry)
 
-    def _mc_attempt_vara_fire(self, entry: dict):
+    def _mc_attempt_vara_fire(self, entry: dict, link_timed_out=False):
         """
         Make a VARA Mail-Call attempt. Order of checks:
 
@@ -8564,10 +8627,13 @@ class MainWindow(QMainWindow):
              what the counter says (this is the ping-pong safety net).
           2. Combined try budget (busy + connect-fail) — rolls over if
              MC_MAX_TRIES has already been spent.
-          3. Channel busy (VaraControl DCD) — burns one credit, schedules
+          3. Load the entry into the toolbar as saved, and give its modem
+             time to link and report. The busy state used to be read from
+             whatever modem the toolbar was on (Bill, 2026-12-23).
+          4. Channel busy (VaraControl DCD) — burns one credit, schedules
              a +MC_RETRY_SECONDS retry. RF politeness on top of VARA's own
              internal channel-clear wait.
-          4. Clear — burns one credit and fires the connect. A connect-fail
+          5. Clear — burns one credit and fires the connect. A connect-fail
              later triggers another retry via _on_error, which calls
              _mc_handle_connect_failure.
 
@@ -8594,12 +8660,33 @@ class MainWindow(QMainWindow):
             self._mc_end_retry()
             return
 
-        # 3. Channel busy — increment and schedule retry. VARA only: AGW
+        # 3. The saved entry, and its own modem
+        if not self.btn_connect.isEnabled():
+            self._on_log("[SCHED] Mail-Call: cancelled — "
+                         "manual session active")
+            self._mc_end_retry()
+            return
+        if not self._mc_load_entry(entry):
+            self._mc_end_retry()
+            return
+        if (entry.get("transport") in VARA_MODEMS and not link_timed_out
+                and not self._mc_link_ready(entry)):
+            self._mc_wait_for_link()
+            return
+
+        # 4. Channel busy — increment and schedule retry. VARA only: AGW
         #    has no BUSY report, and the packet modems carrier-sense on
         #    their own before every transmission.
         if (entry.get("transport") in VARA_MODEMS
                 and self._vara_ctrl.is_busy()):
             self._mc_tries_used += 1
+            if self._mc_tries_used >= self.MC_MAX_TRIES:
+                self._on_log(
+                    f"[SCHED] Mail-Call: channel busy "
+                    f"(try {self._mc_tries_used}/{self.MC_MAX_TRIES}) — "
+                    f"that was the last try, rolling over to next slot")
+                self._mc_end_retry()
+                return
             self._on_log(
                 f"[SCHED] Mail-Call: channel busy "
                 f"(try {self._mc_tries_used}/{self.MC_MAX_TRIES}) — "
@@ -8607,13 +8694,55 @@ class MainWindow(QMainWindow):
             self._mc_schedule_retry(entry)
             return
 
-        # 4. Clear — increment and fire
+        # 5. Clear — increment and fire
         self._mc_tries_used += 1
         if self._mc_tries_used > 1:
             self._on_log(
                 f"[SCHED] Mail-Call: try {self._mc_tries_used}/"
                 f"{self.MC_MAX_TRIES}, firing connect")
         self._mc_do_connect(entry)
+
+    def _mc_on_entry_modem(self, entry: dict) -> bool:
+        """True when the idle modem link points at this entry's modem."""
+        c = self._vara_ctrl
+        return ((c.vara_host, int(c.cmd_port), int(c.data_port))
+                == entry_vara_address(self.config.get("vara", {}), entry))
+
+    def _mc_link_ready(self, entry: dict) -> bool:
+        """Linked to this entry's modem long enough to know if it's busy."""
+        return (self._mc_on_entry_modem(entry)
+                and self._vara_ctrl.linked_secs() >= self.MC_LISTEN_SECS)
+
+    def _mc_wait_for_link(self):
+        """Look again in a moment, without holding up the window."""
+        self._on_log(f"[SCHED] Mail-Call: listening on "
+                     f"{self._active_modem_name()} before calling")
+        self._mc_link_deadline = (
+            datetime.now() + timedelta(seconds=self.MC_LINK_WAIT_SECS))
+        self._mc_link_timer.start()
+        self._vara_relink_tick()
+
+    def _mc_link_tick(self):
+        entry = self._mc_active_entry
+        if entry is None:
+            self._mc_link_timer.stop()
+            return
+        if not (self.config.get("mail_call", {}) or {}).get("enabled"):
+            self._on_log("[SCHED] Mail-Call: cancelled — feature disabled")
+            self._mc_end_retry()
+            return
+        late = datetime.now() >= self._mc_link_deadline
+        moved = not self._mc_on_entry_modem(entry)   # toolbar changed meanwhile
+        if (moved or late or self._mc_link_ready(entry)
+                or not self.btn_connect.isEnabled()):
+            self._mc_link_timer.stop()
+            # A modem that never linked goes on to the connect, which fails
+            # and takes the normal retry path; nothing reaches the radio.
+            self._mc_attempt_vara_fire(
+                entry, link_timed_out=late and not moved
+                and not self._vara_ctrl.is_open)
+            return
+        self._vara_relink_tick()
 
     def _mc_schedule_retry(self, entry: dict):
         """Arm the +MC_RETRY_SECONDS countdown for the next attempt. Shared
@@ -8628,6 +8757,7 @@ class MainWindow(QMainWindow):
         if not self._mc_retry_timer.isActive():
             self._mc_retry_timer.start()
         self._mc_retry_tick()   # show countdown immediately
+        self._mc_put_toolbar_back()
 
     def _mc_retry_tick(self):
         """1-second tick between Mail-Call attempts — update the status bar
@@ -8731,8 +8861,10 @@ class MainWindow(QMainWindow):
         self._mc_retry_target   = None
         self._mc_retry_deadline = None
         self._mc_retry_timer.stop()
+        self._mc_link_timer.stop()
         self._mc_scheduler.set_status_paused(False)
         self._mc_scheduler.refresh()
+        self._mc_put_toolbar_back()
 
     def _mc_handle_connect_failure(self, msg: str):
         """Called from _on_error when Mail-Call owns the failed connect.
@@ -8776,28 +8908,91 @@ class MainWindow(QMainWindow):
             f"(next try {self._mc_tries_used + 1}/{self.MC_MAX_TRIES})")
         self._mc_schedule_retry(entry)
 
-    def _mc_do_connect(self, entry: dict):
-        """Final step — select the right BBS-combo entry, fire Connect."""
-        want = (entry.get("callsign", "").upper(),
-                entry.get("transport", ""),
-                entry.get("host", ""))
-        matched_idx = -1
-        for i in range(self.bbs_combo.count()):
-            e = self.bbs_combo.itemData(i) or {}
-            if (e.get("callsign", "").upper(),
-                e.get("transport", ""),
-                e.get("host", "")) == want:
-                matched_idx = i
-                break
+    def _toolbar_state(self) -> dict:
+        """Which BBS the toolbar is on, and everything typed or picked."""
+        return {"entry": bbs_entry_key(self.bbs_combo.currentData() or {}),
+                "mode":  self.mode_combo.currentText(),
+                "bw":    self.bw_combo.currentText(),
+                "text":  [e.text() for e in self._toolbar_edits()]}
+
+    def _toolbar_edits(self):
+        return (self.call_edit, self.telnet_call_edit,
+                self.host_edit, self.port_edit)
+
+    def _mc_put_toolbar_back(self):
+        """Return the toolbar to where the user left it before a run.
+
+        Otherwise someone who stepped away during a run comes back, clicks
+        Connect and calls the wrong BBS (Bill, 2026-12-23). Waits for a
+        session or modem recovery to finish. If the user has changed the
+        toolbar since Mail-Call set it, it is left alone."""
+        before = self._mc_toolbar_before
+        if before is None:
+            self._mc_putback_timer.stop()
+            return
+        if (not self.btn_connect.isEnabled() or self._logged_in
+                or self._mc_link_timer.isActive()):
+            self._mc_putback_timer.start()
+            return
+        self._mc_putback_timer.stop()
+        self._mc_toolbar_before = None
+        if self._toolbar_state() != self._mc_toolbar_set:
+            return
+        idx = find_bbs_entry(
+            [self.bbs_combo.itemData(i) for i in range(self.bbs_combo.count())],
+            before["entry"])
+        if idx < 0:
+            return              # deleted from the BBS List meanwhile
+        if self.bbs_combo.currentIndex() != idx:
+            self.bbs_combo.setCurrentIndex(idx)
+        if self.mode_combo.findText(before["mode"]) >= 0:
+            self.mode_combo.setCurrentText(before["mode"])
+        if self.bw_combo.findText(before["bw"]) >= 0:
+            self.bw_combo.setCurrentText(before["bw"])
+        for edit, text in zip(self._toolbar_edits(), before["text"]):
+            edit.setText(text)
+
+    def _mc_load_entry(self, entry: dict) -> bool:
+        """Put this entry in the toolbar exactly as saved in the BBS List.
+
+        Connect uses what the toolbar shows, so a callsign, mode, bandwidth
+        or host left there by hand would go into an unattended call
+        (Bill, 2026-12-23)."""
+        matched_idx = find_bbs_entry(
+            [self.bbs_combo.itemData(i) for i in range(self.bbs_combo.count())],
+            bbs_entry_key(entry))
         if matched_idx < 0:
             self._on_log("[SCHED] Skipped — chosen BBS no longer in list")
-            return
+            return False
 
-        self.bbs_combo.setCurrentIndex(matched_idx)
+        now = self._toolbar_state()
+        if self._mc_toolbar_before is None or now != self._mc_toolbar_set:
+            self._mc_toolbar_before = now
+        if self.bbs_combo.currentIndex() != matched_idx:
+            self.bbs_combo.setCurrentIndex(matched_idx)   # loads its fields
+        else:
+            self._on_combo_changed(matched_idx)           # reload them
+        saved = self.bbs_combo.itemData(matched_idx)
+        p = VARA_MODEMS.get(saved.get("transport"))
+        if p and p["bw"] and saved.get("bw") not in p["bw"]:
+            # None saved: the toolbar would keep the one it had
+            self.bw_combo.setCurrentText(p["bw_default"])
+        self._mc_toolbar_set = self._toolbar_state()
+        return True
+
+    def _mc_do_connect(self, entry: dict):
+        """Final step — the saved entry in the toolbar, then Connect."""
+        if not self._mc_load_entry(entry):
+            self._mc_end_retry()
+            return
         self._on_log(
             f"[SCHED] Mail-Call firing → {entry.get('callsign','?')} "
             f"via {entry.get('transport','?')}")
-        self._on_connect()
+        self._mc_firing = True
+        try:
+            self._on_connect()
+        finally:
+            self._mc_firing = False
 
     def _mc_update_status(self, text: str):
         """Show/hide and update the Mail-Call status label in the status bar."""
@@ -8866,7 +9061,7 @@ class MainWindow(QMainWindow):
         "A BBS mail client for LinBPQ / BPQ32 and other BBSes.<br>"
         "Compatible with: VARA HF, VARA FM, AX.25 packet<br>"
         "(Direwolf, QtSoundModem), and Telnet.<br>"
-        "Experimental modems tested: Data2G, Mercury, VardeFM.<br><br>"
+        "Emerging modems tested: Data2G, Mercury, VardeFM.<br><br>"
         "© 2025–2026 Bill Johnson, KC9MTP<br>"
         "Free software under the GNU GPL v3. No warranty."
     )

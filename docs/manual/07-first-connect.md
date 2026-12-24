@@ -9,7 +9,8 @@ needed. Now connect.
 
   ![The Settings Saved message](images/Settings_Saved.png)
 - **Radio users:** the modem is running, the radio is on the BBS's frequency, and the
-  frequency is clear. Listen first, as you would before calling on voice.
+  frequency is clear. Listen first, as you would before calling on voice. QtC doesn't check
+  for you: it calls as soon as you click.
 - Make sure the **Mail** view is showing (**View → 📬 Mail View**, or press **F2**). The
   view you connect from matters; see "Mail view vs. Terminal view" below.
 
@@ -37,6 +38,8 @@ Watch the status line at the bottom of the window. A first connect goes like thi
    - **📥 All personal messages (PN + PY)**: everything waiting for you, read and
      unread. Can be slow over radio if you have a lot.
    - **⚡ New messages only (PN)**: just the unread ones. The safe choice.
+
+   ![The First visit window, with its two choices](images/PY_PN.png)
 
    On every later visit, QtC downloads new personal mail without asking.
 7. **Bulletin categories** (your Home BBS only). QtC fetches the list of bulletin

@@ -7,7 +7,7 @@ only place that records what changed and when.
 
 
 ========================================================================
-1.0.0-dev  (2026-12-21)  — development branch, not a release
+1.0.0-dev  (2026-12-22)  — development branch, not a release
 ========================================================================
 
 WHAT THIS IS
@@ -36,6 +36,13 @@ NEW
     says so instead of waiting out the timeout and blaming the callsign.
   - PTT: optional timing on the TX/RX Debug lines (QTC_PTT_TIMING=1),
     and a note in Debug after a long transmission.
+  - Mail-Call: the "modem not running" warning after saving Settings is
+    now red with a large heading, so it isn't mistaken for the "Settings
+    Saved" window.
+  - File downloads: Get File via YAPP remembers the folder you last
+    saved to. If it's gone (a USB stick, say), QtC uses its own.
+  - Uninstalling moves the downloads folder to qtc_downloads_backup in
+    your home folder. It used to be deleted.
   - SECURITY.md: supported versions, private reporting through GitHub's
     Security tab, and what QtC can and cannot protect.
   - A draft User Manual in docs/manual: chapters 1-18 and Appendices A
@@ -44,6 +51,8 @@ NEW
     and F aren't written yet, and it will get more read-throughs.
 
 CHANGED
+  - Data2G, Mercury and VardeFM are now called emerging modems, not
+    experimental: more stations use them all the time.
   - The Mail-Call RF responsibility text no longer says QtC is Beta.
   - Bulletins come only from your Home BBS. With no Home BBS set there
     are no bulletins and no Mail-Call, and those tabs are grayed out
@@ -75,6 +84,25 @@ FIXED
     LC and showed "Not connected to BBS". It now says QtC is still
     hanging up and sends nothing.
   - The Sent folder no longer shows rows as new (bold, blue dot).
+  - Search: the first match in a message showed in the computer's own
+    selection color (pale gray-blue on Windows) instead of amber. Every
+    match is now amber.
+  - Mail-Call: with two BBS List entries for the Home BBS on the same
+    modem (two bands, say), the Connection list showed them alike and
+    Mail-Call always used the first. It now shows the name and frequency
+    of each and uses the one you picked.
+  - Mail-Call: a run now always uses its BBS exactly as saved in the BBS
+    List. Before, a callsign, mode, bandwidth or host changed by hand in
+    the toolbar could go into the scheduled call.
+  - Mail-Call: the busy-frequency check now listens to the modem it is
+    about to call with. Before, it could look at the modem of whatever
+    BBS the toolbar was on.
+  - Mail-Call: after a run, and while it waits to try again, the toolbar
+    goes back to the BBS you left it on.
+  - Mail-Call: clicking Connect while it waits to try again drops that
+    run and starts a normal session of your own.
+  - Mail-Call: when the last try finds the frequency busy, it stops there.
+    Before, it said it would retry in 3 minutes, then gave up.
   - CAT PTT: a timeout message on Windows says what to check.
   - Settings > Bulletins > Reset bulletin check state did nothing when
     the BBS List entry had an SSID (the usual case). It now clears the

@@ -17,7 +17,11 @@ out at your next connect.
 QtC won't close the window until **To (callsign):** and **Subject:** are filled in. If
 one is blank, it says which and puts the cursor there, and nothing you typed is lost.
 
-`[SHOT: Compose window, a personal message with Type: Personal (P)]`
+![A new, empty Compose window](images/Compose_P_Blank.png)
+
+![A personal message, ready for OK](images/Compose_P_Full.png)
+
+![QtC confirms the message is in the Outbox](images/Compose_P_Saved.png)
 
 ## The fields
 
@@ -65,7 +69,7 @@ Select a message and click **↩ Reply** (or press **Ctrl+R**). Compose opens wi
 - **Subject** starting with `Re:`
 - the original message quoted under **--- Original ---**, each line starting with `>`
 
-`[SHOT: a reply in Compose, from a message on the Pi BBS]`
+![A reply, with the original message quoted below it](images/Compose_Reply.png)
 
 Trim the quote down to what matters before you send. Every line goes over the air.
 
@@ -103,18 +107,22 @@ from Drafts to the Outbox.
 Every message you finish waits in **📤 Outbox**, connected or not. It goes out through
 whichever BBS you connect to next, and that BBS forwards it on toward the recipient.
 
+![A message waiting in the Outbox](images/Compose_Outbox_Saved.png)
+
 | You are… | What happens |
 |---|---|
 | **Connecting from Mail view** | After your new mail comes down, QtC asks **N message(s) waiting in outbox — send now?** Click **Yes** to send them. |
 | **Already connected** | Click **🔄 Send / Receive** (or press **Ctrl+Shift+O**). It sends the Outbox, then checks for new mail. |
 | **On a Mail-Call check** | The Outbox goes out by itself, without asking (Chapter 13). |
 
+![QtC asks before it sends the Outbox](images/Connect_Send_1_Waiting.png)
+
 Each message moves to **📨 Sent** once the BBS takes it.
+
+![The same message in Sent, and the Outbox empty](images/Connect_1_Sent.png)
 
 **Changed your mind?** A message in the Outbox can be deleted with **🗑 Delete** until it
 goes out. Once it's sent, it's on the BBS network and can't be pulled back from QtC.
-
-`[SHOT: the "message(s) waiting in outbox — send now?" window]`
 
 ## Next
 

@@ -30,13 +30,13 @@ Without the fourth, it can be turned on, but each Telnet run is skipped.
 
 Open **File → Settings…** and click the **📬 Mail-Call !!!** tab.
 
-[SHOT: Mail-Call !!! tab, enabled, Twice daily selected]
+![The Mail-Call !!! tab, turned on, with Twice daily selected](images/Mail_Call_Twice.png)
 
 1. Tick **Enable scheduled Home BBS connections**.
 2. Check **Home BBS:**. It shows the Home BBS from My Station.
 3. Pick the **Connection:**, meaning which BBS List entry Mail-Call uses. If you reach
    your Home BBS more than one way (say over the radio and over Telnet), all of them are
-   listed here.
+   listed here. See **Choosing the connection** below.
 4. Pick the **Time zone:**, **Local** or **UTC**. The times below are in that zone.
 5. Pick a **Schedule** (next section).
 6. Click **OK**.
@@ -47,10 +47,45 @@ Responsibility (RF)**. Read it, tick **I understand and accept these
 responsibilities.** and click **Enable Mail-Call !!!**. Telnet doesn't send anything
 over the air, so it doesn't ask.
 
+![The responsibility window, with the box ticked](images/Mail_Call_Responsibility.png)
+
 **Is the modem running?** When you click **OK** with Mail-Call on, QtC checks that the
 modem program for that BBS is answering. It doesn't transmit to check. If it isn't
 answering, QtC tells you straight away, while you're still at the desk, so you can start
 the modem before the first run.
+
+![The warning when the modem isn't running](images/Mail_Call_Modem_Not_Running.png)
+
+## Choosing the connection
+
+![The Connection list, showing four ways to connect](images/Mail_Call_Multi_Home_BBS.png)
+
+**Why is my Home BBS listed more than once?** Your Home BBS is one BBS, but you may have
+several ways to reach it: VARA HF, packet, Telnet and so on. Each way is its own entry in
+your BBS List (Chapter 4), and **Connection:** shows every entry that has your Home BBS's
+callsign. "Home BBS only" limits **which BBS** Mail-Call calls, not **how** it gets there.
+If two entries use the same modem, on two bands for example, each also shows its name and
+frequency.
+
+**Mail-Call uses only the one you pick.** If that one doesn't get through, it doesn't try
+the others. You can still use any of them yourself with **⚡ Connect**.
+
+Pick the one most likely to work every time with nobody there:
+
+| Connection | Good to know |
+|---|---|
+| **Telnet** | The simplest to leave on its own. It's fast, and nothing is transmitted. It needs a working internet connection and a saved login. |
+| **VHF/UHF FM** (VARA FM, VardeFM or packet) | A good choice if the BBS is in range. A local path usually works the same day and night. |
+| **HF** (VARA HF, Data2G, Mercury or HF packet) | Reaches a distant BBS without the internet, but it's slower, and the band has to be open at the times you schedule. A band that works at noon may be dead at night. |
+
+**Using the radio?** At each scheduled time the modem must be running and the radio must
+be on that BBS's frequency. QtC doesn't tune the radio for you. Before you rely on it,
+connect by hand with the same entry at about the same time of day.
+
+**Check the SSID too.** QtC matches the callsign without its SSID, so `N0BBS-1` and
+`N0BBS-4` would both be listed. If the sysop runs more than one BBS under the same
+callsign, pick the one that holds your mail. QtC keeps track of bulletins separately for
+each SSID, so switching between two of them can bring the same bulletins down twice.
 
 ## Picking a schedule
 
@@ -61,6 +96,8 @@ the modem before the first run.
 | **Three times/day** | 06:00, 14:00 and 22:00 |
 | **Every _n_ hours** | Every 2 to 12 hours, counted from midnight. **Every 6 hours** runs at 00:00, 06:00, 12:00 and 18:00. |
 | **Custom times:** | Your own times. Pick a time and click **➕ Add Time**. Select one in the list and click **➖ Remove** to take it out. |
+
+![Custom times, with two times added](images/Mail_Call_Custom.png)
 
 Times must be **at least 2 hours apart**. **Every** can't go below 2 hours, and if two
 custom times are closer than that, QtC won't save them and asks you to adjust them.
@@ -75,7 +112,7 @@ The status bar at the bottom of the main window shows the next run, for example
 **Next Mail-Call: 20:00 Local (in 3h 12m)** (Chapter 8). If Mail-Call can't run, the
 same spot says why.
 
-[SHOT: status bar showing Next Mail-Call]
+![The status bar, showing the next Mail-Call run](images/Mail_Call_Running.png)
 
 ## What a run does
 
@@ -98,14 +135,28 @@ new since the last one, so runs stay short.
 
 Over the radio, QtC is careful not to pile onto a busy frequency:
 
-- **Frequency busy?** VARA shows **BUSY** when it hears someone else on the frequency,
-  and won't call. QtC then waits 3 minutes and tries again. Packet modems listen before
-  they transmit on their own. `[CHECK: which experimental modems report busy]`
+- **Frequency busy?** Just before a scheduled call, QtC checks whether the modem has
+  reported a busy frequency. VARA, Data2G, Mercury and VardeFM can report that. If it's
+  busy, QtC doesn't call. It waits 3 minutes and tries again. Packet modems don't report it
+  to QtC; they wait by themselves when they hear other packet signals.
+
+  ![Mail-Call found the frequency busy and will try again](images/Mail_Call_Connect_Fail.png)
+
 - **Connect failed?** QtC waits 3 minutes and tries again.
 - **At most 5 tries, within 20 minutes.** After that it gives up on this run and waits
   for the next scheduled time. It never makes up a missed run.
 
-While it waits, the status bar counts down to the next try.
+While it waits, the status bar counts down to the next try. If you click **⚡ Connect**
+during the wait, Mail-Call drops that run and the session is yours. The next run happens at
+its usual time.
+
+**Don't count on it to catch everything.** A modem can miss a weak signal, or a station it
+can't hear. The check is also only for scheduled runs: when you click **⚡ Connect**
+yourself, QtC calls right away, even if the frequency is busy. Listen first.
+
+**The toolbar may change by itself.** For a run, QtC switches the toolbar to your Mail-Call
+BBS, just as it's saved in the BBS List. Afterward, and between tries, it goes back to the
+BBS you left it on.
 
 **QtC already busy?** If you're connected, or QtC is in the middle of something else
 when a run is due, that run is skipped. Your own session always comes first.

@@ -17,7 +17,7 @@ Development branch "dev" · Linux · Windows 11 · Raspberry Pi
 QtC is a modern desktop BBS client for amateur radio operators.
 It connects to LinBPQ / BPQ32 nodes via VARA HF, VARA FM, AX.25 packet
 (through Direwolf or UZ7HO SoundModem / QtSoundModem), Telnet, and the
-experimental open-source modems Data2G, Mercury and VardeFM. It handles
+emerging open-source modems Data2G, Mercury and VardeFM. It handles
 mail download, bulletin subscriptions, compose, send, address book, and a
 clean three-pane GUI.
 
@@ -42,6 +42,15 @@ New on dev since 0.16.2 (coming in v1.0)
   link, and QtC tells you when the far end connects but never answers
 - Windows: no more 4-8 s freeze at start-up and on Settings -> OK while
   VARA is closed
+- Mail-Call: a run always uses its BBS exactly as saved, and checks that
+  BBS's own modem for a busy frequency before calling. The toolbar goes
+  back to where you left it, clicking Connect between tries starts your
+  own session, and two entries for the same BBS on one modem can be told
+  apart
+- Search marks every match in the message in the same color; Get File
+  via YAPP remembers the last folder
+- Outbox: with two messages to the same callsign waiting, a failed first
+  send no longer gets the wrong one marked as sent
 - Refresh now no longer errors when pressed while a session is hanging
   up; the Sent folder never shows rows as new; the folder pane fits its
   longest label
@@ -69,7 +78,7 @@ New in 0.16.0
 - Telnet logins per BBS, with an optional system keyring for the passwords
 - CAT PTT for VARA through flrig or Hamlib rigctld — for radios keyed
   over CAT (X6100, IC-705 ...)
-- Experimental modems — Data2G, Mercury and VardeFM, right beside VARA in
+- Emerging modems — Data2G, Mercury and VardeFM, right beside VARA in
   the Mode list
 - Remembered window sizes, one copy of QtC at a time, and a round of
   security fixes
@@ -164,7 +173,7 @@ Transports
   unencrypted, so use a password you don't use anywhere else. Passwords
   are kept in QtC's settings file (readable only by your account), or in
   the system keyring if you turn that on in Settings > App
-- Experimental modems — Data2G, Mercury and VardeFM, open-source modems
+- Emerging modems — Data2G, Mercury and VardeFM, open-source modems
   that use VARA's control scheme, so each is simply another choice in
   the Mode and Transport drop-downs, always listed beside VARA (no
   switch to turn on). Each BBS entry keeps its own modem,
@@ -180,7 +189,7 @@ Transports
 - PTT — RTS or DTR via serial port, with both lines set low before QtC
   opens the port, so opening it does not key the radio; defensive
   flow-control flags for Digirig / CP2105 setups. This is mainly for
-  VARA HF / FM, which leave keying to the client. The experimental
+  VARA HF / FM, which leave keying to the client. The emerging
   modems key the radio themselves but can use QtC's PTT instead if you
   prefer. Packet modems always key the radio themselves
 - CAT PTT — for radios keyed over CAT (Xiegu X6100, IC-705
@@ -335,7 +344,7 @@ Requirements
   Hamlib rigctld running
 - For packet: Direwolf, UZ7HO SoundModem (Windows) or QtSoundModem
   (Linux / Pi)
-- For the experimental modems: Data2G, Mercury or VardeFM, built from
+- For the emerging modems: Data2G, Mercury or VardeFM, built from
   each project's source (see dev_notes.txt)
 - USB Soundcard — Signalink, Rigblaster, Digirig
 
@@ -446,7 +455,7 @@ First-Time Setup
 1. Open File -> Settings -> My Station
    Enter callsign, name, QTH, and Home BBS
 2. Go to the BBS List tab — add your BBS with its transport (VARA HF,
-   VARA FM, Direwolf, (Qt)SoundModem, Telnet, or an experimental modem).
+   VARA FM, Direwolf, (Qt)SoundModem, Telnet, or an emerging modem).
    A Telnet BBS gets its username and password here. Each entry also has
    a Page limit (OP): keep it around 20 on slow HF, raise it (or 0 for
    off) on fast links
@@ -480,7 +489,7 @@ VARA Setup
 
 CAT PTT Setup
 
-For VARA HF / FM with a radio that is keyed over CAT. The experimental
+For VARA HF / FM with a radio that is keyed over CAT. The emerging
 modems key the radio themselves, but can use this too if you prefer.
 Packet modems always key the radio themselves.
 
@@ -530,7 +539,7 @@ Packet Setup (Direwolf / SoundModem)
 
 ------------------------------------------------------------------------
 
-Experimental Modems Setup (Data2G, Mercury, VardeFM)
+Emerging Modems Setup (Data2G, Mercury, VardeFM)
 
 1. Settings -> BBS List -> Add/Edit — pick Data2G, Mercury or VardeFM
    from the Transport drop-down; Host 127.0.0.1 (or the computer
@@ -585,7 +594,7 @@ Source Files
                     dialogs, Mail-Call scheduler
   bbs_session.py  — BBS login, mail check, message download / send,
                     YAPP file transfer
-  transport.py    — VARA HF / FM and the experimental modems, AGW packet
+  transport.py    — VARA HF / FM and the emerging modems, AGW packet
                     (Direwolf / SoundModem), and Telnet transports
                     (single-reader pattern)
   ptt.py          — PTT control via serial RTS/DTR, or CAT via flrig /
@@ -604,7 +613,7 @@ Known Limitations (Beta)
 - No frequency control yet — set the frequency on your radio by hand
   (CAT is used for PTT only; tuning the radio to each BBS's frequency is
   planned)
-- Experimental modems: Data2G and Mercury have passed full mail sessions
+- Emerging modems: Data2G and Mercury have passed full mail sessions
   on HF, and VardeFM on FM. Modem73 is not supported (no connected mode
   yet)
 - CAT PTT: flrig tested on the air on Windows 11 and Linux, rigctld on

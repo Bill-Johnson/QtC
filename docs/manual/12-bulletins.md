@@ -25,6 +25,11 @@ you'd download the same large bulletins again and again from every BBS you visit
 tie up each BBS and its frequency while you do it. Many BBSes share one frequency, so
 that adds up quickly.
 
+**Can I reach it more than one way?** Yes. "Home BBS only" means one BBS, not one kind of
+connection. If your BBS List has entries for your Home BBS over the radio and over Telnet,
+bulletins come down on whichever one you connect with. A bulletin you already have isn't
+downloaded again, as long as the entries use the same callsign and SSID.
+
 **No Home BBS yet?** Then the **📋 Bulletins** settings tab is grayed out and shows
 **Set a Home BBS on the My Station tab to use bulletins.** That's on purpose. Find the
 BBS you want to stay with first (Chapter 3). Until then you can still read bulletins by
@@ -59,6 +64,8 @@ You usually don't have to do anything for this step:
 The line beside the button says when the list was last fetched, for example **Last
 checked: 2026-12-20 14:05 UTC**, or **Last checked: never**.
 
+![Close-up: when the list was last fetched, and the Refresh now button](images/Bull_Refresh_Subbed.png)
+
 **Why every 10 days?** A BBS deletes bulletins after about 30 days. A quiet category
 can be created and emptied between two checks, and QtC never lists a category that is
 empty at the time. Ten days keeps the list close to what the BBS actually has, without
@@ -71,7 +78,9 @@ asking every time you connect.
 2. Tick each category you'll actually read.
 3. Click **OK**.
 
-[SHOT: Bulletins tab with the category list filled in and two categories ticked]
+![The main switch, still off](images/Bull_Check_Off.png)
+
+![The Bulletins tab with the category list filled in and three categories ticked](images/Bull_Check_On_With_Subs.png)
 
 Read the **⚠️ Be kind to your sysop and the frequency** box. Every ticked category
 comes down each time you connect to your Home BBS. On a slow or weak link a big batch
@@ -104,7 +113,7 @@ with other ops.*
 
 When there are new bulletins, QtC shows the **New Bulletins Available** window.
 
-[SHOT: New Bulletins Available window with two categories and a few bulletins]
+![The New Bulletins Available window, with bulletins in three categories](images/Connect_Bull_Download_Selector_Telnet.png)
 
 - The top line gives the totals, for example **5 new bulletin(s) found across 2
   category(s) — 8,412 bytes total**.
@@ -119,6 +128,8 @@ Then click one of these:
 - **📥 Download Selected** downloads the ticked bulletins. The status line counts them
   as they come in.
 - **⏭ Skip These Bulletins** downloads nothing and goes on to your Outbox.
+
+![Downloading the fourth of eight bulletins](images/Bull_Download_Progress_4_of_8.png)
 
 **Skipping is for good.** Any bulletin you un-tick, or skip with the button, is marked
 as seen and isn't offered again on later connects (the button's tooltip says so too). That stops QtC asking about the same
@@ -138,7 +149,13 @@ A category's folder appears after its first bulletin comes down. New ones are co
 the same way as mail, for example **📄 WX (2 new)**, and **📋 Bulletins (3 new)** shows
 the total.
 
-[SHOT: Bulletins folder open, with a WX subfolder selected and a bulletin in the reading pane]
+![Close-up: the Bulletins folder and its new category folders](images/Bull_New_Folders_Added.png)
+
+![The Bulletins folder, listing new bulletins from every category](images/Bull_Main_Folder_Listing.png)
+
+![The WX folder, with three unread bulletins](images/Bull_WX_Sub_Folder.png)
+
+![The WX folder, with a bulletin open in the reading pane](images/Bull_WX_Read.png)
 
 Click a category, then a bulletin. The top of the reading pane shows the **Category**
 (with its area, such as `WX@USA`), **From**, **Subject** and **Date**. Reading and

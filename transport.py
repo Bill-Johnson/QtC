@@ -1,4 +1,4 @@
-# QtC v1.0.0-dev — transport.py  (built 2026-12-19)
+# QtC v1.0.0-dev — transport.py  (built 2026-12-23)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -660,6 +660,45 @@ def entry_vara_address(vara_cfg: dict, entry: dict):
     if port.isdigit():
         cmd, data = int(port), int(port) + 1
     return host, cmd, data
+
+
+# What tells apart two BBS List entries for the same BBS on the same modem
+# (VARA HF on 80 m and on 40 m, say).
+_ENTRY_DETAILS = ("name", "freq", "bw", "vara_host", "vara_cmd_port",
+                  "agw_port", "agw_radio_port", "telnet_port")
+
+
+def bbs_entry_key(entry: dict) -> dict:
+    """What Mail-Call saves to find its BBS List entry again."""
+    key = {"callsign":  entry.get("callsign", "").upper(),
+           "transport": entry.get("transport", ""),
+           "host":      entry.get("host", "")}
+    key.update({k: entry[k] for k in _ENTRY_DETAILS if k in entry})
+    return key
+
+
+def find_bbs_entry(entries, key: dict) -> int:
+    """Index in `entries` of the entry `key` was made from, or -1.
+
+    Callsign, transport and host must match. When several entries do, the
+    one sharing the most details wins, so a renamed or edited entry is
+    still found. A key saved before 2026-12-23 has no details and gets the
+    first match, as it always did."""
+    key = key or {}
+    if not key.get("callsign"):
+        return -1
+    best, best_score = -1, -1
+    for i, e in enumerate(entries):
+        e = e or {}
+        if (e.get("callsign", "").upper() != key["callsign"]
+                or e.get("transport", "") != key.get("transport", "")
+                or e.get("host", "") != key.get("host", "")):
+            continue
+        score = sum(1 for k in _ENTRY_DETAILS
+                    if k in key and e.get(k) == key[k])
+        if score > best_score:
+            best, best_score = i, score
+    return best
 
 
 class VaraTransport:
@@ -2510,6 +2549,7 @@ class VaraControl:
         # genuinely-quiet channel never sets this True.
         self._busy = False
         self._busy_last_update = 0.0
+        self._linked_at = 0.0      # time.monotonic() of the last cmd link
         self._reader_thread = None
         self._reader_stop = threading.Event()
         # Bumped by close(). open(gen=...) from a background re-link does
@@ -2549,6 +2589,7 @@ class VaraControl:
                     s.settimeout(2.0)
                     s.connect((self.vara_host, self.cmd_port))
                     self._sock = s
+                    self._linked_at = time.monotonic()
                 except OSError:
                     self._sock = None
 
@@ -2592,6 +2633,9 @@ class VaraControl:
         if self._reader_thread and self._reader_thread.is_alive():
             self._reader_thread.join(timeout=2.0)
         self._reader_thread = None
+        # What this link reported says nothing about the next one, which
+        # may be another modem.
+        self._busy = False
 
     def lend(self):
         """Hand the ports to a session: close, and refuse open() until
@@ -2630,6 +2674,10 @@ class VaraControl:
         self.close()
         self.vara_host, self.cmd_port, self.data_port = new
         return True
+
+    def linked_secs(self) -> float:
+        """How long the modem has been linked; 0 when it isn't."""
+        return time.monotonic() - self._linked_at if self.is_open else 0.0
 
     def is_busy(self) -> bool:
         """Return VARA's current BUSY state (DCD-equivalent).

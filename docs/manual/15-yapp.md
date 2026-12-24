@@ -43,8 +43,9 @@ Telnet file downloads are on the list for a future version.
 1. Click **📁 File Download - YAPP**, at the top right of the Terminal view.
 2. In the **Get File via YAPP** window:
    - **Filename:** type the name exactly as the `files` list showed it.
-   - **Save to:** the folder to save it in. QtC fills in its own downloads folder
-     (Appendix D). Click **Browse…** to pick another.
+   - **Save to:** the folder to save it in. The first time, that's QtC's own downloads
+     folder (Appendix D). Click **Browse…** to pick another, and QtC remembers it for next
+     time.
 3. Click **OK**.
 
 [SHOT: Get File via YAPP window with a file name filled in]
