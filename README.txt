@@ -49,6 +49,13 @@ New on dev since 0.16.2 (coming in v1.0)
   apart
 - Search marks every match in the message in the same color; Get File
   via YAPP remembers the last folder
+- First visit to a BBS over Telnet no longer stalls after your name; QtC
+  sends your QTH, zip and Home BBS (the ones filled in) when the BBS
+  offers those commands, over radio too
+- Telnet says when the username or password was refused
+- Settings → OK keeps the BBS you had picked in the toolbar
+- Terminal view shows the BBS's opening lines on radio connects made
+  from Mail view
 - Outbox: with two messages to the same callsign waiting, a failed first
   send no longer gets the wrong one marked as sent
 - Refresh now no longer errors when pressed while a session is hanging

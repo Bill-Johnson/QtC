@@ -88,6 +88,8 @@ LPT)**, then unplug and re-plug the interface to see which entry comes and goes.
 interfaces (CP2105 dual-port chips, including some Digirig models) show **two** ports:
 PTT is usually on the **Standard** one, not the **Enhanced** one.
 
+![Device Manager, with the interface on COM13](images/6_Device_Manager_COM.png)
+
 **Only one program can use a COM port at a time.** Close VARA Terminal, and set VARA FM's
 own PTT to something else, before testing here or connecting.
 

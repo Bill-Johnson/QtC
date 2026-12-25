@@ -15,7 +15,7 @@ Who you are. Chapter 3.
 | **Callsign:** | Your callsign. Add an SSID only if your sysop asked you to. Can't be blank. |
 | **Name:** | Your first name. Sent when a BBS asks new users to register. |
 | **QTH:** | Your town and state. Optional; sent at registration. |
-| **Zip/Postcode:** | Optional; sent at registration. |
+| **Zip/Postcode:** | Optional; sent if the BBS asks for it at registration. |
 | **Home BBS:** | The BBS you collect your mail from, as its full address (for example `N0BBS.#REGION.ST.USA.NOAM`). Leave it blank until you've settled on one. Bulletins and Mail-Call only work with a Home BBS. |
 
 Telnet logins aren't here: each Telnet BBS entry has its own (Chapter 4).

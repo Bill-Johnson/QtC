@@ -1,4 +1,4 @@
-# QtC v1.0.0-dev — bbs_session.py  (built 2026-12-19)
+# QtC v1.0.0-dev — bbs_session.py  (built 2026-12-24)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -1304,6 +1304,16 @@ class BBSSession:
         when it dropped, so no wait should outlast that."""
         return getattr(self.transport, "connected", True) is not False
 
+    def _detect_prompt(self, bbs_response: str):
+        """Learn the prompt this BBS uses from the last login response.
+        Call it after registration, never on a "your Name" question."""
+        m = re.search(r"(de\s+\S+>)", bbs_response, re.IGNORECASE)
+        if m:
+            self.PROMPT_BBS = m.group(1)   # e.g. "de N0CALL>"
+        elif "\r>" in bbs_response or "\n>" in bbs_response:
+            self.PROMPT_BBS = bare_prompt(bbs_response)
+        self._log("SYS", f"BBS prompt detected as: {self.PROMPT_BBS!r}")
+
     def _await_bbs_prompt(self, quiet: float, nudge: float) -> str:
         """Read until the real BBS prompt (de CALL>, or a bare '>' on its
         own line) or a registration prompt arrives, or `quiet` seconds of
@@ -1375,6 +1385,10 @@ class BBSSession:
         self._log("SYS", self.login_error)
         return True
 
+    TELNET_LOGIN_REFUSED = (
+        "The BBS didn't accept the username or password. Check the "
+        "Telnet login for this BBS.")
+
     def _telnet_login(self) -> bool:
         """Full LinBPQ telnet login sequence."""
         if not self.telnet_user:
@@ -1438,6 +1452,15 @@ class BBSSession:
         if self._telnet_closed_in_login() or self._cancelled_in_login():
             return False
 
+        # Asked to log in again: the username or password was refused.
+        # Typing `bbs` here would only be taken as another password.
+        if landing.rstrip().lower().endswith(
+                tuple([self.PROMPT_PASSWORD.lower()]
+                      + [p.lower() for p in self.PROMPT_LOGIN_ALT])):
+            self.login_error = self.TELNET_LOGIN_REFUSED
+            self._log("SYS", self.login_error)
+            return False
+
         if self._registration_field(landing):
             # Landed straight in the BBS as a new user: it is asking for a
             # name, and `bbs` would be taken as the answer.
@@ -1489,21 +1512,17 @@ class BBSSession:
             self._log("SYS", f"WARNING: No BBS prompt received: {bbs_response!r}")
             return False
 
-        # Detect exact BBS prompt style — same as VARA login
-        m = re.search(r"(de\s+\S+>)", bbs_response, re.IGNORECASE)
-        if m:
-            self.PROMPT_BBS = m.group(1)
-        elif "\r>" in bbs_response or "\n>" in bbs_response:
-            self.PROMPT_BBS = bare_prompt(bbs_response)
-        self._log("SYS", f"BBS prompt detected as: {self.PROMPT_BBS!r}")
-        self._log("SYS", "BBS login successful")
-
-        # Handle new user registration if needed. _handle_registration
-        # returns the final BBS response itself — no need to _expect again
-        # (the inner loop already consumed the trailing prompt).
+        # New user registration comes BEFORE learning the prompt, as in the
+        # RF login. LinBPQ asks "Please enter your Name\r\n>", and taking
+        # that '>' for the command prompt left every later command waiting
+        # out its timer (Pi test BBS, 2026-12-24). _handle_registration
+        # returns the final BBS response itself — no need to _expect again.
         handled, bbs_response = self._handle_registration(bbs_response)
         if handled:
             self._log("SYS", f"Post-registration BBS response: {bbs_response!r}")
+
+        self._detect_prompt(bbs_response)
+        self._log("SYS", "BBS login successful")
 
         return True
 
@@ -1579,6 +1598,10 @@ class BBSSession:
             self._reply_wait(self.LOGIN_QUIET_SECS),
             max(self.LOGIN_NUDGE_SECS,
                 getattr(self.transport, "MIN_NUDGE_WAIT", 0)))
+        # Show the banner in the Terminal, unless its reader already did.
+        if (bbs_response.strip()
+                and not getattr(self.transport, "_terminal_mode", False)):
+            self._log("RX", bbs_response)
         self._log("SYS", f"BBS response: {bbs_response!r}")
         if self._cancelled_in_login():
             return False
@@ -1600,13 +1623,7 @@ class BBSSession:
         if handled:
             self._log("SYS", f"Post-registration BBS response: {bbs_response!r}")
 
-        # Detect exact BBS prompt style
-        m = re.search(r"(de\s+\S+>)", bbs_response, re.IGNORECASE)
-        if m:
-            self.PROMPT_BBS = m.group(1)   # e.g. "de N0CALL>"
-        elif "\r>" in bbs_response or "\n>" in bbs_response:
-            self.PROMPT_BBS = bare_prompt(bbs_response)
-        self._log("SYS", f"BBS prompt detected as: {self.PROMPT_BBS!r}")
+        self._detect_prompt(bbs_response)
         self._log("SYS", f"BBS login successful via {link}")
         return True
 
@@ -1638,6 +1655,14 @@ class BBSSession:
             if any(kw in t for kw in keywords):
                 return field
         return None
+
+    def _registration_invite(self, text: str) -> bool:
+        """True when the BBS names its commands instead of asking outright.
+        LinBPQ, after the name: "Please enter your Home BBS using the Home
+        command. You may also enter your QTH and ZIP/Postcode using qth and
+        zip commands." and then its normal prompt."""
+        return bool(re.search(r"using\s+(the\s+)?(home|qth|zip)\b[^\r\n]*command",
+                              text, re.IGNORECASE))
 
     def _handle_registration(self, banner: str):
         """
@@ -1671,12 +1696,28 @@ class BBSSession:
 
         handled = False
         current = banner
+        # Fields the BBS invited us to set by command. None until it does.
+        # From then on it is at its command prompt, so its replies ("HomeBBS
+        # is ...") are never taken for new questions. (Bill, 2026-12-24)
+        by_command = None
 
         # Cap the rounds (security review 2026-11-23, #7): a station that
         # keeps asking "your name?" must not get answers on the air forever.
         # LinBPQ asks at most four questions (name, QTH, zip, home BBS).
         for _round in range(self.MAX_REGISTRATION_ROUNDS):
-            field = self._registration_field(current)
+            if by_command is None and self._registration_invite(current):
+                t = current.lower()
+                by_command = [
+                    f for f, kws in self.REGISTRATION_PROMPTS
+                    if f != "name" and self.user_info.get(f, "").strip()
+                    and (any(k in t for k in kws))]
+            if by_command is not None:
+                # One at a time, and only after the last reply is in.
+                if not by_command or ">" not in current:
+                    break
+                field = by_command.pop(0)
+            else:
+                field = self._registration_field(current)
             if not field:
                 break  # no more registration prompts — we're done
 
@@ -1698,7 +1739,7 @@ class BBSSession:
             # Wait for next prompt or final BBS prompt
             current = self._expect(self.PROMPT_BBS, timeout=15)
         else:
-            if self._registration_field(current):
+            if by_command is None and self._registration_field(current):
                 self._log("SYS",
                     f"New user registration: still asking after "
                     f"{self.MAX_REGISTRATION_ROUNDS} answers — stopped "

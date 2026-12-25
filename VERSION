@@ -7,7 +7,7 @@ only place that records what changed and when.
 
 
 ========================================================================
-1.0.0-dev  (2026-12-22)  — development branch, not a release
+1.0.0-dev  (2026-12-24)  — development branch, not a release
 ========================================================================
 
 WHAT THIS IS
@@ -45,10 +45,11 @@ NEW
     your home folder. It used to be deleted.
   - SECURITY.md: supported versions, private reporting through GitHub's
     Security tab, and what QtC can and cannot protect.
-  - A draft User Manual in docs/manual: chapters 1-18 and Appendices A
-    (Glossary), B (Advanced setup) and E (Resources), with screenshots.
-    Still a draft: some screenshots are still to come, Appendices C, D
-    and F aren't written yet, and it will get more read-throughs.
+  - A draft User Manual in docs/manual: chapters 1-18 and Appendices
+    A-E (Glossary, Advanced setup, Emerging modems, Where QtC keeps your
+    data, Resources), with screenshots. Still a draft: some screenshots
+    are still to come, Appendix F isn't written yet, and it will get
+    more read-throughs.
 
 CHANGED
   - Data2G, Mercury and VardeFM are now called emerging modems, not
@@ -66,6 +67,19 @@ CHANGED
     dragged wider.
 
 FIXED
+  - Terminal view after a radio connect from Mail view now starts with the
+    BBS's own opening lines. They were left out, so a first visit seemed to
+    begin with QtC typing your name.
+  - New-user registration: when the BBS says you may set your QTH, zip and
+    Home BBS by command, QtC now sends all the ones filled in under My
+    Station. It used to stop after the QTH.
+  - Telnet: a wrong username or password now says so. QtC used to type
+    its bbs command as the next password and then say "check callsign".
+  - First Telnet login to a BBS as a new user: QtC took the ">" after
+    "Please enter your Name" for the BBS's command prompt, so every
+    command after it waited out its timer (up to 2 minutes for the mail
+    check) and QtC looked hung. It now learns the prompt after it has
+    registered you, as radio logins already did.
   - Outbox: with two messages to the same callsign waiting, if the first
     failed and the second went out, the wrong one was marked sent: the
     failed one was never sent and the other went out twice. Each result
@@ -75,6 +89,9 @@ FIXED
     VARA FM and Data2G sessions.
   - Settings > OK switched or blanked a saved PTT port that wasn't
     plugged in at that moment (every release). It is now kept.
+  - Settings > OK moved the toolbar to the first BBS in the list, so the
+    next Connect could call the wrong one. It now stays on the BBS you
+    had picked.
   - Windows: with VARA closed, the window froze for 4-8 s at start-up,
     on Settings > OK, on a BBS switch and at the end of a session.
   - Cancel during a login now stops it at once. Before, a Telnet login

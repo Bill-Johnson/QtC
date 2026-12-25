@@ -1,4 +1,4 @@
-# QtC v1.0.0-dev — transport.py  (built 2026-12-23)
+# QtC v1.0.0-dev — transport.py  (built 2026-12-24)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -699,6 +699,21 @@ def find_bbs_entry(entries, key: dict) -> int:
         if score > best_score:
             best, best_score = i, score
     return best
+
+
+def follow_bbs_entry(old: list, idx: int, new: list) -> int:
+    """Where the entry old[idx] is in `new`, after the BBS List was edited.
+
+    -1 when it was removed. An entry whose callsign, transport or host was
+    edited no longer matches itself, so when the list is the same length
+    and its place holds an entry that wasn't there before, that's the one."""
+    if not 0 <= idx < len(old):
+        return -1
+    if old[idx] in new:
+        return new.index(old[idx])
+    if len(new) == len(old) and new[idx] not in old:
+        return idx
+    return find_bbs_entry(new, bbs_entry_key(old[idx]))
 
 
 class VaraTransport:

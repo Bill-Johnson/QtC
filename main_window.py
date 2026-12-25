@@ -1,4 +1,4 @@
-# QtC v1.0.0-dev — main_window.py  (built 2026-12-23)
+# QtC v1.0.0-dev — main_window.py  (built 2026-12-24)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 APP_VERSION = "1.0.0-dev"  # keep in sync with header comment
-BUILD_DATE  = "2026-12-23"  # keep in sync with the header's "(built …)" date
+BUILD_DATE  = "2026-12-24"  # keep in sync with the header's "(built …)" date
 """
 QtC — Main Window (PyQt6)
 v0.2 — Quick-connect bar, auto-download, terminal swap button
@@ -41,7 +41,7 @@ from PyQt6.QtGui import (QFont, QColor, QTextCursor, QPalette, QAction, QPixmap,
 
 from transport import TelnetTransport
 from transport import VARA_MODEMS, vara_address, entry_vara_address
-from transport import bbs_entry_key, find_bbs_entry
+from transport import bbs_entry_key, find_bbs_entry, follow_bbs_entry
 from transport import ConnectCancelled
 
 # Help-menu links. They only open the user's web browser; QtC itself makes
@@ -8459,12 +8459,21 @@ class MainWindow(QMainWindow):
 
     def _on_settings(self):
         old_mc = dict(self.config.get("mail_call", {}) or {})
+        old_bbs = copy.deepcopy(self.config.get("bbs_list", []))
         dlg = SettingsDialog(self.config, parent=self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             self.config = dlg.get_config()
             save_config(self.config)
             self._fill_mode_combo()
+            # Stay on the BBS the toolbar was on. The rebuilt list starts at
+            # its first entry, and the next Connect would call that one.
+            idx = follow_bbs_entry(old_bbs, self.bbs_combo.currentIndex(),
+                                   self.config.get("bbs_list", []))
             self._reload_bbs_combo()
+            if idx >= 0:
+                self.bbs_combo.blockSignals(True)
+                self.bbs_combo.setCurrentIndex(idx)
+                self.bbs_combo.blockSignals(False)
             self._on_combo_changed(self.bbs_combo.currentIndex())
             mycall = self.config.get("user", {}).get("callsign", "").upper()
             self.setWindowTitle(f"QtC - {mycall}" if mycall else "QtC")

@@ -23,6 +23,7 @@ problems, then goes through the common ones by what you see.
 | **The modem rejected MYCALL …** | Your callsign in **Settings → My Station** isn't one the modem accepts. Check for typos. A registered VARA only works with the callsigns in its license. |
 | **Connected, but the BBS sent nothing back.** | The link came up, but the station at the other end never sent its prompt. It may be a mailbox that's switched off. Tell its owner. |
 | **Login failed — check callsign and BBS address.** | Check the BBS entry (Chapter 4). On Telnet, check the **Username** and password; on BPQ BBSes the username is case-sensitive. |
+| **Login failed — The BBS didn't accept the username or password.** | Telnet only. Check both in the BBS entry, or in **My Station** if the entry's are blank. |
 | Telnet: **Invalid Command** right after logging in | Harmless. QtC sends `bbs` in case the login lands at the node instead of the BBS. If it was already at the BBS, the BBS doesn't know that command. |
 
 ## When the BBS doesn't answer

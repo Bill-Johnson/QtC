@@ -185,6 +185,20 @@ check("hang-up after welcome: login fails", not ok)
 check("hang-up after welcome: bbs never sent", "bbs" not in tr.sent, tr.sent)
 check("hang-up after welcome: no silence timer", took < 1, f"{took:.1f}s")
 
+# 6b. Wrong password: LinBPQ just asks again (Pi test BBS, 2026-12-24).
+#     Say so, and don't type `bbs` as the next password.
+for label, again in (("password", "\r\npassword:"), ("username", "\r\nUsername: ")):
+    tr = FakeLinBPQ([again])
+    ok, s, took = login(tr)
+    check(f"refused, asks {label} again: login fails", not ok)
+    check(f"refused, asks {label} again: bbs never sent", "bbs" not in tr.sent, tr.sent)
+    check(f"refused, asks {label} again: says why",
+          s.login_error == s.TELNET_LOGIN_REFUSED, repr(s.login_error))
+tr = FakeLinBPQ(["Forgot your password: ask the sysop.\r\n" + WELCOME],
+                after_bbs=[SID + PROMPT])
+ok, s, took = login(tr)
+check("welcome that mentions a password is not a refusal", ok, repr(s.login_error))
+
 # 7. The real TelnetTransport: reads return at once on a closed socket,
 #    with whatever was buffered.
 t = tp.TelnetTransport("127.0.0.1", 1)

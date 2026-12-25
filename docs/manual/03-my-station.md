@@ -22,7 +22,8 @@ first three. This chapter covers **👤 My Station**.
 The first time you connect to a BBS, it asks you to register: your name, and on many
 BPQ systems your QTH, zip code and Home BBS too. QtC answers those questions for you from
 this tab, so fill in **Callsign** and **Name** (and QTH and zip if you like) before your
-first connect. Anything left blank gets a blank answer, which the BBS accepts.
+first connect. Anything left blank is skipped, or gets a blank answer if the BBS insists on
+one.
 
 Your callsign is always sent in capital letters over the radio, however you type it.
 

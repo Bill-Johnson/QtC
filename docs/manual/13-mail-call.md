@@ -144,7 +144,10 @@ Over the radio, QtC is careful not to pile onto a busy frequency:
 
 - **Connect failed?** QtC waits 3 minutes and tries again.
 - **At most 5 tries, within 20 minutes.** After that it gives up on this run and waits
-  for the next scheduled time. It never makes up a missed run.
+  for the next scheduled time. It never makes up a missed run. No window pops up; the
+  status bar says so.
+
+  ![The status bar after the fifth try failed: Mail-Call waits for the next scheduled time](images/Mail_Call_Failed_Rollover.png)
 
 While it waits, the status bar counts down to the next try. If you click **⚡ Connect**
 during the wait, Mail-Call drops that run and the session is yours. The next run happens at

@@ -31,6 +31,10 @@ Developed by **Bill Johnson KC9MTP** — Valparaiso, Indiana.
 - **Mail-Call:** a run always uses its BBS exactly as saved, and checks that BBS's own modem for a busy frequency before calling. The toolbar goes back to where you left it, clicking Connect between tries starts your own session, and two entries for the same BBS on one modem can be told apart
 - **Search** marks every match in the message in the same color; **Get File via YAPP** remembers the last folder
 - **Outbox:** with two messages to the same callsign waiting, a failed first send no longer gets the wrong one marked as sent
+- **First visit to a BBS** over Telnet no longer stalls after your name; QtC sends your QTH, zip and Home BBS (the ones filled in) when the BBS offers those commands, over radio too
+- **Telnet** says when the username or password was refused
+- **Settings → OK** keeps the BBS you had picked in the toolbar
+- **Terminal view** shows the BBS's opening lines on radio connects made from Mail view
 - Refresh now no longer errors when pressed while a session is hanging up; the Sent folder never shows rows as new; the folder pane fits its longest label
 - **SECURITY.md**, and a draft **User Manual** in [docs/manual](docs/manual/README.md) (work in progress)
 
