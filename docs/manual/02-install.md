@@ -12,19 +12,25 @@ else.
    `QtC-<version>-beta-windows.zip` to download it.
 2. In **File Explorer**, open **Downloads**, right-click the zip and choose
    **Extract All…**, then **Extract**. You get a `QtC` folder with `QtC.exe` in it.
+
+   ![The Extract All window, with the folder to extract to and the Extract button](images/2_Extract_All.png)
+
 3. Move that `QtC` folder wherever you like to keep programs, for example your
    **Documents** folder or a `C:\Radio` folder.
 4. Double-click **QtC.exe**.
 5. The first time, Windows may say **"Windows protected your PC"**. Click **More info**,
    then **Run anyway**. This appears because QtC isn't signed with a paid certificate.
    It only appears once.
+
+   ![Windows protected your PC: click More info](images/2_SmartScreen_More_Info.png)
+
+   ![After More info: check that the App line says QtC.exe, then click Run anyway](images/2_SmartScreen_Run_Anyway.png)
+
 6. If **Windows Firewall** asks about QtC, click **Allow access**. QtC needs to reach your
    modem program, even when the modem runs on the same computer.
 
 **Tip:** right-click **QtC.exe** → **Show more options** → **Send to** →
 **Desktop (create shortcut)** to put QtC on your desktop.
-
-`[SHOT: Extract All dialog]` `[SHOT: "Windows protected your PC" with More info expanded]`
 
 ## Linux (Fedora, Ubuntu, Debian)
 

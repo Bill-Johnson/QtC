@@ -7,7 +7,7 @@ only place that records what changed and when.
 
 
 ========================================================================
-1.0.0-dev  (2026-12-24)  — development branch, not a release
+1.0.0-dev  (2026-12-25)  — development branch, not a release
 ========================================================================
 
 WHAT THIS IS
@@ -47,9 +47,9 @@ NEW
     Security tab, and what QtC can and cannot protect.
   - A draft User Manual in docs/manual: chapters 1-18 and Appendices
     A-E (Glossary, Advanced setup, Emerging modems, Where QtC keeps your
-    data, Resources), with screenshots. Still a draft: some screenshots
-    are still to come, Appendix F isn't written yet, and it will get
-    more read-throughs.
+    data, Resources), with screenshots throughout. Chapter 1 is new, for
+    people who have never used a BBS. Still a draft: Appendix F isn't
+    written yet, and it will get more read-throughs.
 
 CHANGED
   - Data2G, Mercury and VardeFM are now called emerging modems, not
@@ -63,6 +63,8 @@ CHANGED
     and is 35 s for every kind of PTT (was 30 s, CAT only), so Mercury's
     longest rounds fit.
   - Mail-Call: a skipped run now says "Skipped — QtC is busy".
+  - Tab onto the message list now highlights the top message, so you can
+    see where you are. A message you already picked stays picked.
   - The folder pane fits its longest label, and its divider can be
     dragged wider.
 
@@ -136,7 +138,7 @@ FIXED
 TESTS
   - Upgrade test: 0.15.0 and 0.16.2 config.json + messages.db load with
     every setting, message and contact kept. New harnesses for the items
-    above; run_all 65/65.
+    above; run_all 72/72.
 
 
 ========================================================================

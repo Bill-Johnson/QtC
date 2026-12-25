@@ -39,6 +39,9 @@ desktop.ini
 *.tar.gz
 *.zip
 
+# Built from docs/manual at pack time; ships in the downloads, not in git
+QtC-User-Manual.pdf
+
 # Test/scratch files
 scratch/
 test_*.py

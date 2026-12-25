@@ -80,7 +80,7 @@ Scheduled connects to your Home BBS. Chapter 13.
 
 How QtC looks and behaves.
 
-[SHOT: Settings → App tab]
+![Settings, App tab](images/17_Settings_App.png)
 
 ### Dark mode
 

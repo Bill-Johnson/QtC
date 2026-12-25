@@ -119,7 +119,7 @@ themselves: they sit there deaf, or can't key the radio, until you restart them.
 ## Slow, or the link drops partway
 
 - **Weak signal.** The status bar shows the link's speed and S/N during VARA and Data2G
-  sessions (Chapter 7). A low S/N means slow transfers and dropped links.
+  sessions (Chapter 8). A low S/N means slow transfers and dropped links.
 - **The BBS's session limit.** A very long session (a big batch of bulletins, a large
   file) can run into the BBS's time limit and get cut off. Download less at a time
   (Chapter 12).
@@ -154,7 +154,10 @@ gone and starts normally.
 The **🔬 Debug View** (**F4**) shows everything: each line QtC sends and receives, what
 the modem reports, and QtC's own notes, each with the time.
 
-`[SHOT: Debug view during a connect]`
+![Debug view during a Telnet connect: SYS is QtC's own notes, TX is sent, RX is received](images/16_Debug_View.png)
+
+**[SYS]** is a note from QtC, **[TX]** is what QtC sent, and **[RX]** is what the BBS sent
+back.
 
 - **Save Log…** saves it to a text file.
 - Passwords are hidden in the log, but it can show your callsign, the BBS's address and

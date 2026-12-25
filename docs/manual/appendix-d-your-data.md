@@ -81,9 +81,10 @@ everything looks right, you can delete it.
 **Forget the window sizes only:** close QtC and delete `window_state.json`. This helps if a
 window opens at an awkward size.
 
-**Start over completely:** close QtC and rename the `qtc` folder to `qtc-old`. On Linux,
-then run `./install.sh` again, because the program was in that folder too. QtC starts like
-new. If you change your mind, you still have the old folder.
+**Start over completely:** close QtC. Then find the folder shown in D.1 and rename the `qtc`
+folder to `qtc-old`. On Linux, also open the folder you unpacked when you installed QtC
+(`QtC-<version>-beta`) and run `./install.sh` from there. It reinstalls everything fresh. QtC
+then starts like new. If you change your mind, you still have the old folder.
 
 **Uninstalling** is in Chapter 2. On Linux, the uninstaller saves copies of your settings and
 messages in your home folder, and moves your `downloads` folder there too.

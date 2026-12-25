@@ -1,4 +1,4 @@
-# QtC v1.0.0-dev — main_window.py  (built 2026-12-24)
+# QtC v1.0.0-dev — main_window.py  (built 2026-12-25)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 APP_VERSION = "1.0.0-dev"  # keep in sync with header comment
-BUILD_DATE  = "2026-12-24"  # keep in sync with the header's "(built …)" date
+BUILD_DATE  = "2026-12-25"  # keep in sync with the header's "(built …)" date
 """
 QtC — Main Window (PyQt6)
 v0.2 — Quick-connect bar, auto-download, terminal swap button
@@ -35,7 +35,7 @@ from PyQt6.QtWidgets import (
     QRadioButton, QButtonGroup, QGroupBox, QTimeEdit
 )
 from PyQt6.QtCore import (Qt, QThread, pyqtSignal, QSize, QTimer, QTime,
-                          QObject, QEvent, QUrl)
+                          QObject, QEvent, QUrl, QItemSelectionModel)
 from PyQt6.QtGui import (QFont, QColor, QTextCursor, QPalette, QAction, QPixmap,
                          QShortcut, QKeySequence, QTextDocument, QDesktopServices)
 
@@ -2386,6 +2386,20 @@ class MailView(QWidget):
         # Stop the body from swallowing Tab as a literal tab character.
         self.preview_body.setTabChangesFocus(True)
 
+    @staticmethod
+    def _highlight_landing(table):
+        """Tab onto a list: Qt puts the cursor on the top row (which shows
+        its message) but doesn't select it, so nothing turned blue (Bill,
+        2026-12-25). A row already picked stays picked."""
+        if table.rowCount() and not table.selectionModel().hasSelection():
+            # A column in view: from a hidden one the arrow keys don't move.
+            col = next((c for c in range(table.columnCount())
+                        if not table.isColumnHidden(c)), 0)
+            idx = table.model().index(max(table.currentRow(), 0), col)
+            table.selectionModel().setCurrentIndex(
+                idx, QItemSelectionModel.SelectionFlag.ClearAndSelect
+                | QItemSelectionModel.SelectionFlag.Rows)
+
     def eventFilter(self, obj, event):
         if event.type() == QEvent.Type.KeyPress and obj in self._tab_cycle:
             key = event.key()
@@ -2394,6 +2408,8 @@ class MailView(QWidget):
                 step = -1 if key == Qt.Key.Key_Backtab else 1
                 nxt  = self._tab_cycle[(idx + step) % len(self._tab_cycle)]
                 nxt.setFocus(Qt.FocusReason.TabFocusReason)
+                if nxt is self.msg_table:
+                    self._highlight_landing(nxt)
                 return True
             # In the reading pane, Up/Down scroll the body a line at a time so
             # there's immediate feedback (a read-only QTextEdit otherwise just

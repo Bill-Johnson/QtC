@@ -6,7 +6,9 @@ Telnet when you travel, that's two entries.
 
 ![Settings, BBS List tab, with one entry](images/BBS_List_1_Entry.png)
 
-`[SHOT: BBS List with more than one entry]`
+As you add BBSes, and more ways to reach them, the list grows:
+
+![BBS List with several entries: the same BBS appears once for each way to reach it](images/4_BBS_List_Several.png)
 
 ## Adding an entry
 

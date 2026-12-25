@@ -1,65 +1,103 @@
 # 1. Welcome to QtC
 
-QtC reads and sends packet BBS mail. It connects to a BBS over the radio, or over the
-internet with Telnet, brings down your personal mail and the bulletins you follow, sends
-anything you've written, and hangs up. You read and write offline, in a window that works
-like an ordinary email program.
+QtC is a mail program for packet radio. It connects to a BBS over your radio, or over the
+internet, picks up your mail, sends what you've written, and hangs up. You read and write
+your messages offline, in a window that works like an ordinary email program.
+
+**Never used a BBS before? This manual is written for you.** You don't need to know any BBS
+commands. QtC types them for you.
 
 QtC is free and open source (GPL-3). It runs on Windows 11, Linux and the Raspberry Pi.
 
-## What is a packet BBS?
+## What is a BBS?
 
-A BBS (bulletin board system) is a computer run by a ham, the **sysop**, that stores
-messages. You connect to it by radio, leave mail for other hams, collect mail left for you,
-and read public **bulletins**: news, weather, ARES/RACES updates, technical notes and more.
-Most BBSes on the air today run **BPQ** (LinBPQ on Linux and the Pi, BPQ32 on Windows).
+A BBS (bulletin board system) is a computer that a ham keeps on the air to hold messages.
+Think of it as a post office with a notice board:
 
-BBSes pass mail to each other, a process called **forwarding**. So a message you leave on
-your local BBS can reach a ham whose own BBS is in another state. That is what the long
-addresses like `KC9MTP.#NWIN.IN.USA.NOAM` are for: they tell the BBSes where to send it.
-Chapter 3 explains them.
+- **Personal mail** is addressed to one ham. It waits at the BBS until they pick it up.
+- **Bulletins** are for everyone: news, weather, ARES/RACES updates, technical notes and
+  more. You choose the categories you want.
 
-### How is that different from Winlink?
+The ham who runs the BBS is the **sysop** (system operator).
 
-Both move mail over radio, but they are different systems:
+BBSes also pass mail to each other, which is called **forwarding**. You leave a message on
+your local BBS, and it can reach a ham whose BBS is in another state. It may take a few
+hours or longer, because it travels from one BBS to the next.
 
-| | Packet BBS | Winlink |
-|---|---|---|
-| Built from | BBSes run by local hams, forwarding to each other | Gateway stations linked to central internet servers |
-| Addresses | Callsigns and BBS routes (`CALL@BBS`) | Callsigns, plus internet email addresses |
-| Bulletins | Yes: public categories anyone can read | Mainly person-to-person; bulletins by request from a catalog |
-| Needs the internet | No: BBSes can forward entirely by radio | Normally, though radio-only modes exist |
-| Program | A BBS client such as QtC, or a plain terminal | Winlink Express, Pat and others |
+## What a first connect is like
 
-Many hams use both. QtC is for the packet BBS side.
+1. You pick a BBS in QtC and click **⚡ Connect**.
+2. Your radio calls the BBS. The status line at the bottom of the window shows what's
+   happening.
+3. The BBS answers and asks who you are. QtC gives your name and the other details you
+   filled in beforehand.
+4. QtC asks which of your messages to download. If nobody has written to you yet, there
+   may be none.
+5. QtC sends anything you've written, and hangs up.
+
+Chapter 7 goes through this step by step.
+
+## What's normal
+
+New users often think something is broken when it isn't:
+
+- **It's slower than the internet.** A short message can take from a few seconds to a few
+  minutes over the radio, depending on the modem and the signal.
+- **There are quiet spells.** The two stations take turns, so your radio switches between
+  transmit and receive, with pauses in between.
+- **Sometimes the BBS doesn't answer.** It may be busy with another station, listening on
+  another frequency, or out of range at that time of day. Try again later.
+- **Your mailbox starts out empty.** Write to the sysop to say hello. It's a good first
+  message, and a good test.
 
 ## What you need
 
-- **A BBS you can reach.** Ask your local club, your ARES/RACES group, or a nearby sysop.
-  The sysop can tell you the BBS's callsign, frequency and modes.
-- **For radio:**
-  - a radio;
-  - a sound card interface between the radio and the computer (Digirig, SignaLink,
-    RigBlaster or similar);
-  - a **modem program**: VARA HF, VARA FM, Direwolf or SoundModem. The modem turns data
-    into audio and back. QtC talks to the modem; the modem talks to the radio.
-- **For Telnet (internet):** just the BBS's internet address, port, and a login from the
-  sysop. No radio or modem.
+**1. An amateur radio license**, to transmit.
 
-QtC never transmits on its own. It keys the radio only when you ask it to: **⚡ Connect**,
-**🔄 Send / Receive**, **🔄 Refresh now** (bulletin categories), **🔴 Test PTT**, or the
-scheduled checks you can turn on (Mail-Call, Chapter 13).
+**2. A BBS you can reach.** Ask your club, check online (see Appendix F) or ask a
+nearby sysop.
+
+**3. A way to connect.** Pick one to start with:
+
+| | By radio | By internet (Telnet) |
+|---|---|---|
+| **You need** | A radio, a sound card interface (Digirig, SignaLink or similar) and a modem program | An internet connection |
+| **From the sysop** | Callsign, frequency and mode | Internet address, port, username and password |
+| **Setup** | More steps: modem, audio levels, and keying the radio | The easiest start |
+
+The **modem program** turns your messages into sound for the radio, and back again. QtC
+talks to the modem, and the modem talks to the radio. Chapter 5 helps you choose one.
+
+**Not sure? If your BBS offers Telnet, start there.** You can learn QtC first and add the
+radio later.
+
+## What to ask the sysop
+
+Copy this list and fill it in. You'll use the answers in Chapter 4.
+
+- What is the BBS's callsign, including the number after the dash (such as `N0BBS-1`)?
+- Which modes can I use: VARA HF, VARA FM, packet, or something else?
+- What frequency is each one on, and at what times?
+- For VARA, which bandwidth? For packet, which speed (such as 1200 baud)?
+- Is there Telnet access? If so, what are the address, port and login?
+- Do I need to be set up on the BBS before I connect?
+
+## When does QtC transmit?
+
+Only when you ask it to: **⚡ Connect**, **🔄 Send / Receive**, **🔄 Refresh now** (bulletin
+categories), **🔴 Test PTT**, or the scheduled checks you can turn on yourself (Mail-Call,
+Chapter 13). You can stop at any time with **✖ Disconnect**.
 
 ## How to use this manual
 
-Read **Part 1** (Chapters 2–7) in order. It takes you from installing QtC to your first
-connect.
+**Part 1 (Chapters 2–7)** takes you from installing QtC to your first connect. Read it in
+order.
 
-- **Telnet only?** In Chapter 5, read only the Telnet section, and skip Chapter 6
-  (PTT).
-- **Already know BPQ?** Chapters 8–11 cover the everyday mail screens. Chapter 17 lists
-  every setting.
-- **Stuck?** Chapter 16, Troubleshooting.
+- **Telnet only?** In Chapter 5, read only the Telnet section, and skip Chapter 6 (PTT).
+- **Used a BBS before?** Skim Part 1, then go to Chapters 8–11 for the everyday mail
+  screens.
+- **Stuck?** Chapter 16 is Troubleshooting.
+- **A word you don't know?** Appendix A explains the terms.
 
-On-screen names are in **bold**, exactly as QtC shows them, including the emoji.
+Names you see on the screen are in **bold**, exactly as QtC shows them, including the emoji.
 Things you type are in `code` style.

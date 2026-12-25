@@ -119,11 +119,16 @@ To make the text bigger, change **Message font size:** in **Settings → ⚙️ 
 ## The status bar
 
 The bottom line shows what QtC is doing, in more detail than the toolbar. While
-messages download it shows progress, for example **3 / 7**. Over VARA HF, VARA FM and Data2G
-it also shows the link's speed and signal-to-noise ratio (S/N). If **Mail-Call** is on, it shows when the next
-check will run (Chapter 13).
+messages download it shows progress, for example **3 / 7**. If **Mail-Call** is on, it shows
+when the next check will run (Chapter 13).
 
 ![The status bar with Mail-Call on, showing the next check](images/Mail_Call_Running.png)
+
+Over VARA HF, VARA FM and Data2G it also shows the link's speed and signal-to-noise ratio
+(S/N) as you go, for example **566 bps · S/N 2.7 dB**. They're the same numbers the modem
+shows in its own window:
+
+![Speed and S/N in VARA FM's window, and the same numbers in QtC's status bar](images/8_Speed_SNR.png)
 
 ## Working from the keyboard
 
@@ -141,11 +146,30 @@ the list on screen.
 | **Ctrl+R** | Reply. |
 | **Ctrl+F** | Search. |
 | **Ctrl+Shift+M** | Mark all read. |
-| **Ctrl+Shift+O** | Send the outbox now. |
+| **Ctrl+Shift+O** | Send / Receive (while connected). |
 | **Ctrl+Q** | Quit. |
 
 When the message list has the focus, single letters work too: **N** new, **R** reply,
 **D** or **Delete** delete, **F** search, **M** mark all read.
+
+## The Help menu
+
+![The Help menu](images/Help_Menu.png)
+
+| Choice | What it does |
+|---|---|
+| **📖 User Manual** | Shows where to find this manual: a PDF copy on your computer that matches your version of QtC, and a link to the latest version online. |
+| **⌨ Keyboard Shortcuts** | Lists the keys. Same as **F1**. |
+| **What's New** | Opens a web page that lists what changed in the latest version of QtC. |
+| **Report a Problem** | Opens the web page for reporting a problem (Chapter 16). |
+| **About QtC** | Shows which version of QtC you have and when it was built. |
+
+**What's New**, **Report a Problem** and the link to the latest manual open in your web
+browser, so they need the internet. The PDF copy works without it.
+
+**Asking for help?** Say which version you have. It's at the top of **About QtC**:
+
+![About QtC, with the version at the top](images/About_QtC.png)
 
 ## Next
 

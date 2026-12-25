@@ -62,7 +62,7 @@ first, copy the same port and pin into QtC's **🎙️ PTT** tab:
 | **PTT Via: CAT** (brand, model, port, baud) | **PTT Mode:** CAT via flrig or rigctld (Appendix B) |
 | **PTT Via: VOX/RA-Board** | **PTT Mode:** None |
 
-`[SHOT: VARA Terminal's Settings → PTT window]`
+![VARA Terminal's PTT window: COM, port COM7, pin RTS](images/6_VARA_Terminal_PTT.png)
 
 **Close VARA Terminal before you connect with QtC.** Only one program can use VARA at a
 time, and VARA Terminal also holds the COM port open.

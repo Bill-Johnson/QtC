@@ -8,18 +8,16 @@ things.
 Many hams run their modem on a separate PC in the shack. QtC can use any of its modems
 (VARA, Direwolf, SoundModem and the rest) on any computer on your home network.
 
-1. Find that PC's network address. On it, open **Settings → Network & internet →
-   Properties** (Wi-Fi or Ethernet) and look for **IPv4 address**, for example
-   `192.168.1.50`.
+1. Find that PC's network address. On it, open **Settings → Network & internet**. Click
+   **Ethernet**, or **Wi-Fi** and then the network you're connected to. Look for **IPv4
+   address**, for example `192.168.1.50`.
 2. In QtC, edit the BBS entry (**Settings → 📡 BBS List → ✏ Edit**) and put that address
    in **Host** instead of `127.0.0.1`. Leave the port as it is.
 3. On the modem's PC, make sure Windows treats your home network as **Private**, not
-   **Public**: **Settings → Network & internet → Properties → Network profile type →
-   Private network**. SoundModem's firewall rule (and often other modems') blocks Public
+   **Public**. On the same page, under **Network profile type**, pick **Private
+   network**. SoundModem's firewall rule (and often other modems') blocks Public
    networks, and QtC then can't reach the modem.
 4. If Windows Firewall asks about the modem program, click **Allow access**.
-
-`[CHECK: Windows 11 Settings path for Network profile type]`
 
 flrig and rigctld (B.4) can run on another computer the same way: put its address in the
 PTT tab's **Host**.
@@ -100,9 +98,11 @@ directly and Wine never needs to see it.
 2. **Check you're allowed to use it.** Run `groups`. It should list `dialout` (Fedora,
    Debian, Ubuntu) or `uucp` (Arch). If not, run `sudo usermod -aG dialout $USER`, then
    log out and back in.
-3. **Pick a COM number** of 16 or less that nothing else uses, for example **COM5**. VARA's
-   list doesn't go higher. `[CHECK: VARA FM's highest COM number]`
-4. **Make a file** called `com5.reg` with your device's name in it:
+3. **Pick a COM number** of 16 or less that nothing else uses, for example **COM5**. VARA
+   Terminal's list stops at COM16.
+4. **Make a file** called `varaport.reg` with your device's name in it. Don't call it
+   `com5.reg`: Windows keeps names like COM5 for ports, so Wine can't open a file with that
+   name.
 
    ```
    REGEDIT4
@@ -112,9 +112,10 @@ directly and Wine never needs to see it.
    ```
 
 5. **Load it into Wine:**
-   - **Wine:** `wine regedit com5.reg` `[CHECK: on plain Wine]`
-   - **CrossOver:** copy `com5.reg` into the bottle's `drive_c` folder, then run
-     `/opt/cxoffice/bin/wine --bottle <your bottle> regedit /S 'C:\com5.reg'`.
+   - **Wine:** in the folder with the file, run `wine regedit /S varaport.reg`. It prints
+     nothing if it worked.
+   - **CrossOver:** copy `varaport.reg` into the bottle's `drive_c` folder, then run
+     `/opt/cxoffice/bin/wine --bottle <your bottle> regedit /S 'C:\varaport.reg'`.
      (CrossOver's `wine reg add` command refuses Linux paths, so use the file.)
 6. **Restart Wine.** Close every Windows program in that Wine prefix or bottle (for
    Wine, `wineserver -k` makes sure). Wine only reads the port list when it starts.

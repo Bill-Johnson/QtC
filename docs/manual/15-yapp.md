@@ -21,34 +21,51 @@ QtC can download files. It can't upload them yet.
 
 The BBS lists its files, one per line, with each file's size in bytes:
 
-`[SHOT: Terminal view with the files list (goes with "2. Download it")]`
+![The Terminal view after clicking Files: seven files, each with its size in bytes](images/15_Files_List.png)
 
-```
-QTC_README.txt   5209
-NETS.txt         1840
-```
+You'll need the exact name of the one you want. Upper and lower case matter on some BBSes.
 
-Write down the exact name of the one you want. Upper and lower case matter on some
-BBSes.
+**Easiest way to get the name right: copy it.** Drag across the file name in the
+Terminal view, right-click it and choose **Copy** (or press **Ctrl+C**). Then paste it with
+**Ctrl+V** where the name is needed.
 
-**Just want to read a text file?** You don't need YAPP for that. Click **Read**, type
-the file name after `read `, and press **Enter**. The BBS shows the file in the
-Terminal view, and a long file pauses like any listing (**⏎ CR** for more, **A** to
-stop). The file isn't saved to your computer, but this works over Telnet too. To keep
-a copy, select the text in the Terminal view and paste it into a text editor. Better
-Telnet file downloads are on the list for a future version.
+![A file name selected in the Terminal view, with Copy in the right-click menu](images/15_Copy_File_Name.png)
+
+### Just want to read a text file?
+
+You don't need YAPP for that. Click **Read**, type the file name after `read `, and press
+**Enter**. The BBS shows the file in the Terminal view, and a long file pauses like any
+listing (**⏎ CR** for more, **A** to stop).
+
+![The Read button, and the file NETS.txt shown on screen](images/15_Read_Button.png)
+
+You can also type the whole command yourself, without the button:
+
+![The command read YAPP_HELP.txt typed by hand, and the file on screen](images/15_Read_Typed.png)
+
+The file isn't saved to your computer, but this works over Telnet too. To keep a copy,
+select the text in the Terminal view and paste it into a text editor. Better Telnet file
+downloads are on the list for a future version.
 
 ## 2. Download it
 
 1. Click **📁 File Download - YAPP**, at the top right of the Terminal view.
 2. In the **Get File via YAPP** window:
-   - **Filename:** type the name exactly as the `files` list showed it.
+   - **Filename:** type or paste the name exactly as the `files` list showed it.
    - **Save to:** the folder to save it in. The first time, that's QtC's own downloads
      folder (Appendix D). Click **Browse…** to pick another, and QtC remembers it for next
      time.
 3. Click **OK**.
 
-[SHOT: Get File via YAPP window with a file name filled in]
+![Get File via YAPP with the file name filled in](images/15_Get_File.png)
+
+The first time, **Save to:** shows QtC's own downloads folder. On Windows:
+
+![Get File via YAPP on Windows, with QtC's downloads folder](images/15_Get_File_Default_Win.png)
+
+On Linux:
+
+![Get File via YAPP on Linux, with QtC's downloads folder](images/15_Get_File_Default_Linux.png)
 
 **File names with spaces can't be downloaded.** BPQ BBSes, the most common kind, can't
 send them, and QtC tells you so before it asks the BBS. Ask the sysop to rename the file, or use
@@ -77,7 +94,7 @@ line. Over the radio it can take a little while before anything happens. The Ter
 view then counts the bytes as they arrive, for example:
 
 ```
-[YAPP] 2048/5209 bytes  (39%)
+[YAPP] 508/925 bytes  (54%)
 ```
 
 **Abort** stays grayed out during a download, for the reason above. Let it finish.
@@ -90,6 +107,8 @@ When it's done:
 
 and the status line says **File saved: QTC_README.txt**. The BBS prompt comes back,
 and you can carry on typing commands or disconnect.
+
+![A finished download: the byte count, the Saved line, and File saved in the status line](images/15_Download_Done.png)
 
 **Already have a file with that name?** QtC never overwrites it. It saves the new one
 as `QTC_README_1.txt`, then `_2` and so on.

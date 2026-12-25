@@ -34,9 +34,10 @@ Developed by **Bill Johnson KC9MTP** — Valparaiso, Indiana.
 - **First visit to a BBS** over Telnet no longer stalls after your name; QtC sends your QTH, zip and Home BBS (the ones filled in) when the BBS offers those commands, over radio too
 - **Telnet** says when the username or password was refused
 - **Settings → OK** keeps the BBS you had picked in the toolbar
+- **Tab** onto the message list highlights the top message, so you can see where you are
 - **Terminal view** shows the BBS's opening lines on radio connects made from Mail view
 - Refresh now no longer errors when pressed while a session is hanging up; the Sent folder never shows rows as new; the folder pane fits its longest label
-- **SECURITY.md**, and a draft **User Manual** in [docs/manual](docs/manual/README.md) (work in progress)
+- **SECURITY.md**, and a draft **User Manual** in [docs/manual](docs/manual/README.md): 18 chapters with screenshots, starting from what a BBS is (one appendix still to come)
 
 ### Fixed in 0.16.2
 

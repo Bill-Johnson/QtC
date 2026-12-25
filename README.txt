@@ -54,6 +54,8 @@ New on dev since 0.16.2 (coming in v1.0)
   offers those commands, over radio too
 - Telnet says when the username or password was refused
 - Settings → OK keeps the BBS you had picked in the toolbar
+- Tab onto the message list highlights the top message, so you can see
+  where you are
 - Terminal view shows the BBS's opening lines on radio connects made
   from Mail view
 - Outbox: with two messages to the same callsign waiting, a failed first
@@ -61,7 +63,8 @@ New on dev since 0.16.2 (coming in v1.0)
 - Refresh now no longer errors when pressed while a session is hanging
   up; the Sent folder never shows rows as new; the folder pane fits its
   longest label
-- SECURITY.md, and a draft User Manual in docs/manual (work in progress)
+- SECURITY.md, and a draft User Manual in docs/manual: 18 chapters with
+  screenshots, starting from what a BBS is (one appendix still to come)
 
 Fixed in 0.16.2
 - BBSes with a plain ">" prompt (no "de CALL>") whose Telnet ends lines

@@ -1,6 +1,6 @@
 # QtC User Manual
 
-For QtC 1.0. Work in progress: chapters 1–18 are drafted, the rest is to come.
+For QtC 1.0. This is a draft: chapters 1–18 and Appendices A–E are written, Appendix F is to come.
 
 ## Part 1 — Get on the air
 1. [Welcome to QtC](01-welcome.md)

@@ -19,7 +19,7 @@ needed. Now connect.
 1. In the toolbar, pick your BBS from the **BBS:** list.
 2. Click **⚡ Connect**.
 
-![The toolbar with a BBS picked, ready to connect](images/Title_bar_zoomed.png)
+![The toolbar with a BBS picked, with the Connect button outlined](images/Title_bar_zoomed.png)
 
 ## What happens next
 
@@ -52,12 +52,11 @@ Watch the status line at the bottom of the window. A first connect goes like thi
 9. **Hang up.** When it's all done, the status line says **Session complete —
    disconnecting…** and QtC ends the link.
 
-New mail lands in **Inbox**. Chapter 9 covers reading it.
+New mail lands in **Inbox**. Mail view then looks something like this:
 
-`[SHOT: status bar during a VARA or Data2G session, showing speed and S/N]`
+![Mail view after a first connect, with new mail in the Inbox](images/7_After_First_Connect.png)
 
-Over VARA HF, VARA FM and Data2G, the status bar also shows the link's speed and
-signal-to-noise as you go, for example **566 bps · S/N 25.6 dB**.
+Chapter 9 covers reading it.
 
 ## What goes on in the background?
 
@@ -91,7 +90,10 @@ Where you click **⚡ Connect** decides who drives:
 
 Switching views after you've connected doesn't change who drives.
 
-`[SHOT: Mail view and Terminal view side by side, or one of each]`
+The box at the right end of the toolbar shows which view you're in, and you can switch
+there too. In the Mail view picture above, it says **Mail**. This is Terminal view:
+
+![Terminal view, connected to a BBS](images/7_Terminal_View.png)
 
 ## Stopping
 

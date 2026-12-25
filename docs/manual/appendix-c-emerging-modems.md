@@ -207,7 +207,7 @@ On** in the app, or **TCP Connected: On** on the web page. It means QtC has foun
 ## C.5 VardeFM
 
 VardeFM is for FM radios, like VARA FM. It has no window of its own: you start it by typing
-a command and leave that command window open while you use QtC. `[CHECK: still no window at v1]`
+a command and leave that command window open while you use QtC.
 
 **Install it.** Download the archive for your computer and unzip it, for example to
 `C:\VardeFM`. On Windows, open PowerShell or Command Prompt in that folder. On Linux, open a terminal there and

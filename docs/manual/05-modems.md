@@ -195,7 +195,7 @@ free packet modems with a window you set up by mouse.
 
 **Tip:** on a slower computer, tick **Stop Waterfall on Minimize** in the same Settings
 window. The waterfall then stops drawing while the window is minimized, which saves
-processing power. `[CHECK: the same box in UZ7HO's SoundModem]`
+processing power.
 
 ![SoundModem's Settings window, set up for a Digirig on COM13](images/SoundModem_Settings_Digirig.png)
 
