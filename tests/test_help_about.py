@@ -50,6 +50,7 @@ check("F1 still opens Keyboard Shortcuts",
           for a in help_menu.actions()))
 
 by_text = {a.text(): a for a in help_menu.actions()}
+from PyQt6.QtCore import QUrl
 from PyQt6.QtWidgets import QLabel, QPushButton
 
 # ── User Manual dialog ──
@@ -81,7 +82,7 @@ check("PDF: Bill's two lines, PDF first",
       and labels.index(fake_pdf) < labels.index("Or you can find the latest version here:"), labels)
 opened.clear()
 buttons["Open PDF"].click()
-check("Open PDF opens the local file", opened == ["file://" + fake_pdf], opened)
+check("Open PDF opens the local file", opened == [QUrl.fromLocalFile(fake_pdf).toString()], opened)
 
 # The real finder: nothing in the dev tree / sandbox -> None; a PDF in the
 # data folder (= the Linux install folder) -> found.

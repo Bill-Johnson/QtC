@@ -157,7 +157,10 @@ except ConnectionError as e:
     kind = f"error: {e}"
 took = time.time() - t0
 check(f"cancel during port retries: ConnectCancelled ({kind})", kind == "cancelled")
-check(f"cancel during port retries: within 2 s ({took:.1f} s)", took < 2)
+# Windows takes about 2 s to refuse a closed local port, and the cancel is
+# seen when that attempt returns.
+limit = 3 if sys.platform == "win32" else 2
+check(f"cancel during port retries: within {limit} s ({took:.1f} s)", took < limit)
 
 # 4. Cancel during the reset wait (no GUI sleep any more)
 m = Modem(answer_connect=True)
@@ -250,7 +253,7 @@ try:
     check("a bad override is ignored",
           mw.MainWindow._modem_reset_secs(fake, {"transport": "vara_hf"}) == 0)
     os.environ.pop("QTC_MODEM_RESET_WAIT", None)
-    src = open(mw.__file__).read()
+    src = open(mw.__file__, encoding="utf-8").read()
     check("no hard-coded 'Linked to VARA' / 'Waiting for VARA' / 'VARA ready'",
           not any(x in src for x in ('"[SYS] Linked to VARA',
                                      "Waiting for VARA to reset",

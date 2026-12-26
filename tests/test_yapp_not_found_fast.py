@@ -12,7 +12,7 @@ import os, sys, threading, time, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(0, HERE)
 
-src = open(os.path.join(HERE, "test_vara_link_lost.py")).read()
+src = open(os.path.join(HERE, "test_vara_link_lost.py"), encoding="utf-8").read()
 ns = {"__file__": os.path.join(HERE, "test_vara_link_lost.py")}
 exec(compile(src.split("# ── 1. Link dies")[0], ns["__file__"], "exec"), ns)
 FakeVara, make = ns["FakeVara"], ns["make"]

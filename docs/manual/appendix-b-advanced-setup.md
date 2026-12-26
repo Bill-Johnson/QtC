@@ -98,8 +98,8 @@ directly and Wine never needs to see it.
 2. **Check you're allowed to use it.** Run `groups`. It should list `dialout` (Fedora,
    Debian, Ubuntu) or `uucp` (Arch). If not, run `sudo usermod -aG dialout $USER`, then
    log out and back in.
-3. **Pick a COM number** of 16 or less that nothing else uses, for example **COM5**. VARA
-   Terminal's list stops at COM16.
+3. **Pick a COM number** of 16 or less that nothing else uses, for example **COM5**. VARA's
+   list doesn't go higher than 16.
 4. **Make a file** called `varaport.reg` with your device's name in it. Don't call it
    `com5.reg`: Windows keeps names like COM5 for ports, so Wine can't open a file with that
    name.

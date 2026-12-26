@@ -60,7 +60,7 @@ raw, state = bs.BBSSession._expect_paged(s, "de N0CALL>")
 check("reply collected before the switch is still logged",
       any(d == "RX" and "first line" in txt for d, txt in logged), logged)
 
-src = open(os.path.join(HERE, "..", "main_window.py")).read()
+src = open(os.path.join(HERE, "..", "main_window.py"), encoding="utf-8").read()
 i = src.index("def _set_transport_terminal_mode")
 check("GUI view switch uses set_view_streaming",
       "set_view_streaming" in src[i:i + 600])

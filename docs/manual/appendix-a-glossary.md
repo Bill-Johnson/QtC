@@ -114,7 +114,7 @@ several services. A BBS may use one or none; use exactly what the sysop gives yo
 offered again.
 
 **Traffic (T) message.** A formal message for the National Traffic System (NTS), such as
-a radiogram.
+a radiogram. Chapter 10 explains where QtC stands on these.
 
 **VARA.** Commercial HF and FM modems (VARA HF, VARA FM) widely used for BBS and Winlink
 connections. They run unregistered, more slowly, until you buy a license.

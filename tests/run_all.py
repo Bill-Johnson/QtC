@@ -25,6 +25,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def main(argv):
+    # A Windows console is cp1252; a failing harness's output may not fit it.
+    for s in (sys.stdout, sys.stderr):
+        s.reconfigure(encoding="utf-8", errors="replace")
     verbose = "-v" in argv or "--verbose" in argv
     picks = [a for a in argv[1:] if not a.startswith("-")]
 

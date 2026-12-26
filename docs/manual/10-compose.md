@@ -60,6 +60,43 @@ Bulletins travel from BBS to BBS across the whole area you name and use everyone
 airtime along the way. Keep them short, and check that the category fits. Chapter 12
 covers reading bulletins.
 
+## Traffic (T) messages
+
+If you handle NTS traffic, you may have noticed that **Type:** has no **Traffic (T)**.
+That's on purpose. QtC was planned from the start to be easy for people who are new to
+BBSes, and a third type they may never use, with its own rules, was one more thing to
+puzzle over. Experienced operators expect to find it, though, so here's where it stands.
+
+**Full traffic support is being worked on now**, with the help of active traffic handlers.
+It will come out in a version after 1.0, once they've tried it and are happy with it. The
+plan so far:
+
+- **Off until you want it.** One switch in Settings turns it on. If you don't handle
+  traffic, nothing changes.
+- **Its own place for traffic**, separate from your personal mail, where you can list the
+  traffic waiting on a BBS and take the messages you'll handle.
+- **A radiogram form** that lays out the message, counts the check and helps with the
+  handling instructions (HX codes).
+- **Delivery records**: log how and when a message was delivered, or why it couldn't be,
+  and write the service message back.
+- **A practice mode** with pretend BBSes, for learning without going on the air.
+
+Details may change as the traffic handlers test it.
+
+**Until then**, Mail View doesn't download traffic messages, even ones addressed to you.
+You can handle traffic by hand in the **💻 Terminal View** (Chapter 14), with the BBS's
+own commands. On BPQ BBSes:
+
+| Command | What it does |
+|---|---|
+| `LT` | Lists traffic messages. |
+| `R 1234` | Reads message 1234. |
+| `ST 46383@NTSIN` | Starts a traffic message to ZIP code 46383 in Indiana. The BBS asks for the title, then the text. Type `/EX` on a line by itself to finish. |
+
+QtC doesn't save messages you read or send this way in its mail folders, so keep your
+own copy. Reading a message doesn't take it off the BBS's list, so ask the sysop how to
+mark traffic you've taken.
+
 ## Replying
 
 Select a message and click **↩ Reply** (or press **Ctrl+R**). Compose opens with:
