@@ -1,4 +1,4 @@
-# QtC v1.0.0-dev — database.py  (built 2026-12-20)
+# QtC v1.0.0-dev — database.py  (built 2026-12-27)
 # VARA BBS Client — A modern BBS client for LinBPQ/BPQ32 nodes
 # via VARA HF, VARA FM, and Telnet.
 #
@@ -25,6 +25,8 @@ Inbox, outbox, sent, drafts — all per-operation connections (no persistent han
 
 import sqlite3
 import os
+
+from bbs_session import fit_subject
 
 
 DB_FILE = os.path.join(os.path.dirname(__file__), "data", "messages.db")
@@ -409,7 +411,9 @@ class MessageDatabase:
             return [dict(r) for r in rows]
 
     def mark_sent(self, row_id: int):
-        """Move outbox row to sent table and delete from outbox."""
+        """Move outbox row to sent table and delete from outbox. The
+        subject is stored as it went out: a row queued before the Subject
+        box had its 59-byte cap may be longer than the BBS keeps."""
         with self._conn() as conn:
             row = conn.execute(
                 "SELECT * FROM outbox WHERE id=?", (row_id,)).fetchone()
@@ -418,7 +422,7 @@ class MessageDatabase:
                 conn.execute(
                     "INSERT INTO sent (to_call, at_bbs, subject, body, msg_type, size) "
                     "VALUES (?,?,?,?,?,?)",
-                    (row["to_call"], row["at_bbs"], row["subject"],
+                    (row["to_call"], row["at_bbs"], fit_subject(row["subject"]),
                      body, row["msg_type"], len(body.encode("utf-8"))))
                 conn.execute("DELETE FROM outbox WHERE id=?", (row_id,))
 

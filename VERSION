@@ -7,7 +7,7 @@ only place that records what changed and when.
 
 
 ========================================================================
-1.0.0-dev  (2026-12-25)  — development branch, not a release
+1.0.0-dev  (2026-12-27)  — development branch, not a release
 ========================================================================
 
 WHAT THIS IS
@@ -50,14 +50,14 @@ NEW
     data, Resources), with screenshots throughout. Chapter 1 is new, for
     people who have never used a BBS. Still a draft: Appendix F isn't
     written yet, and it will get more read-throughs.
+  - Reply works on bulletins: the button, R and Ctrl+R. It opens a
+    personal message to the bulletin's sender, like SR on the BBS, with
+    no quote (a bulletin can be long).
 
 CHANGED
   - Data2G, Mercury and VardeFM are now called emerging modems, not
     experimental: more stations use them all the time.
   - The Mail-Call RF responsibility text no longer says QtC is Beta.
-  - Bulletins come only from your Home BBS. With no Home BBS set there
-    are no bulletins and no Mail-Call, and those tabs are grayed out
-    (a blank Home BBS used to mean bulletins from ANY BBS).
   - PTT: the maximum-transmit safety release (PTT forced off if the modem
     never sends PTT OFF) now covers COM-port RTS/DTR PTT as well as CAT,
     and is 35 s for every kind of PTT (was 30 s, CAT only), so Mercury's
@@ -69,6 +69,9 @@ CHANGED
     dragged wider.
 
 FIXED
+  - With no Home BBS set, QtC could download bulletins from any BBS.
+    They come only from your Home BBS, as Settings > Bulletins says. The
+    Bulletins and Mail-Call tabs are now grayed out until one is set.
   - Terminal view after a radio connect from Mail view now starts with the
     BBS's own opening lines. They were left out, so a first visit seemed to
     begin with QtC typing your name.
@@ -102,6 +105,17 @@ FIXED
   - Refresh now pressed while a session was hanging up queued a second
     LC and showed "Not connected to BBS". It now says QtC is still
     hanging up and sends nothing.
+  - A subject of 60 characters or more lost its end at the BBS, which
+    keeps 59, while the Sent folder still showed it whole. The Subject
+    box now stops at 59 and says so, and Sent shows what went out.
+  - Telnet from Terminal view: a refused username or password went
+    unnoticed, and Send / Receive then typed its mail commands at the
+    password prompt. QtC now says the login was refused, and Send /
+    Receive, Get File and Refresh now wait until you are logged in.
+  - Telnet passwords in the system keyring: on a computer whose keyring
+    had been moved to a new program (some Fedora upgrades), a changed
+    password was saved beside the old one and the old one stayed in use.
+    QtC now checks that the new one took and clears the old copies.
   - The Sent folder no longer shows rows as new (bold, blue dot).
   - Search: the first match in a message showed in the computer's own
     selection color (pale gray-blue on Windows) instead of amber. Every

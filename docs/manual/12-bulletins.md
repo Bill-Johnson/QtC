@@ -162,6 +162,9 @@ Click a category, then a bulletin. The top of the reading pane shows the **Categ
 moving around with the keyboard work the same as in the Inbox (Chapter 9). Opening a
 bulletin marks it read.
 
+To answer the person who wrote it, click **↩ Reply** (or press **Ctrl+R**). It goes to
+them as personal mail, not to everyone (Chapter 10).
+
 **✓ Mark All Read** marks only what you're looking at: in a category folder such as
 **📄 WX**, it marks that category's bulletins; in **📋 Bulletins** itself, it marks all of
 them. Your Inbox isn't touched.

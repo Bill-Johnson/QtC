@@ -127,6 +127,7 @@ class Stub:
     # ── real methods under test ──────────────────────────────────────
     _auto_disconnect_if_done = MW._auto_disconnect_if_done
     _on_send_receive         = MW._on_send_receive
+    _blocked_by_login        = MW._blocked_by_login
     _sr_mail_check           = MW._sr_mail_check
     _sr_finish               = MW._sr_finish
     _on_send_outbox          = MW._on_send_outbox

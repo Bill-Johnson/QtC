@@ -32,7 +32,9 @@ Developed by **Bill Johnson KC9MTP** — Valparaiso, Indiana.
 - **Search** marks every match in the message in the same color; **Get File via YAPP** remembers the last folder
 - **Outbox:** with two messages to the same callsign waiting, a failed first send no longer gets the wrong one marked as sent
 - **First visit to a BBS** over Telnet no longer stalls after your name; QtC sends your QTH, zip and Home BBS (the ones filled in) when the BBS offers those commands, over radio too
-- **Telnet** says when the username or password was refused
+- **Reply on bulletins** (button, R, Ctrl+R): a personal message to the bulletin's sender, like `SR` on the BBS, with nothing quoted
+- **Subject** stops at 59 characters, all the BBS keeps of a typed title; longer ones used to lose their end without a word
+- **Telnet** says when the username or password was refused, in Terminal view too, and Send / Receive waits until you are logged in. A changed password kept in the system keyring now always replaces the old one
 - **Settings → OK** keeps the BBS you had picked in the toolbar
 - **Tab** onto the message list highlights the top message, so you can see where you are
 - **Terminal view** shows the BBS's opening lines on radio connects made from Mail view

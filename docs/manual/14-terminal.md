@@ -33,7 +33,9 @@ QtC then works as a **plain terminal**:
   type.
 - **Telnet is the one exception.** QtC answers the username and password prompts for you
   (each only after its prompt arrives), then stops. On many Telnet logins you land at
-  the node, not the BBS: type `bbs` to get to the mail system.
+  the node, not the BBS: type `bbs` to get to the mail system. If the BBS doesn't accept
+  the login, QtC says so and you can type it yourself. **Send / Receive** won't start
+  until you're logged in.
 - A new BBS may ask for your name, QTH and so on. In the Terminal view you answer those
   yourself.
 

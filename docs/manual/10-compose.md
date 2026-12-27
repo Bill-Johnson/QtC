@@ -29,7 +29,7 @@ one is blank, it says which and puts the cursor there, and nothing you typed is 
 |---|---|
 | **To (callsign):** | Who it's for. A callsign for personal mail (`N0CALL`), or a category for a bulletin (see below). **▾** lists the people you write to most; **👤** opens the Address Book (Chapter 11). |
 | **@ Home BBS:** | The recipient's Home BBS, if you know it, for example `N0BBS` or the full address `N0BBS.#NWIN.IN.USA.NOAM`. Leave it blank if you don't know it. |
-| **Subject:** | A short title. It can't be blank. |
+| **Subject:** | A short title. It can't be blank, and it stops at 59 characters, which is all the BBS keeps. Accented letters count as two. |
 | **Type:** | **Personal (P)** for mail to one person. **Bulletin (B)** for everyone (see below). |
 
 **Don't know their Home BBS?** Leave **@ Home BBS:** blank. Your BBS looks the callsign up
@@ -109,6 +109,12 @@ Select a message and click **↩ Reply** (or press **Ctrl+R**). Compose opens wi
 ![A reply, with the original message quoted below it](images/Compose_Reply.png)
 
 Trim the quote down to what matters before you send. Every line goes over the air.
+
+**Replying to a bulletin** works the same way, with one difference: the bulletin isn't
+quoted, because bulletins can be long. Your reply is a **Personal** message to the person
+who wrote the bulletin, not a new bulletin to everyone.
+
+![A reply to a bulletin: addressed to the person who wrote it, with nothing quoted](images/Bull_Reply.png)
 
 ## Long lines and line art
 

@@ -49,10 +49,16 @@ New on dev since 0.16.2 (coming in v1.0)
   apart
 - Search marks every match in the message in the same color; Get File
   via YAPP remembers the last folder
+- Reply on bulletins (button, R, Ctrl+R): a personal message to the
+  bulletin's sender, like SR on the BBS, with nothing quoted
+- Subject stops at 59 characters, all the BBS keeps of a typed title;
+  longer ones used to lose their end without a word
 - First visit to a BBS over Telnet no longer stalls after your name; QtC
   sends your QTH, zip and Home BBS (the ones filled in) when the BBS
   offers those commands, over radio too
-- Telnet says when the username or password was refused
+- Telnet says when the username or password was refused, in Terminal
+  view too, and Send / Receive waits until you are logged in. A changed
+  password kept in the system keyring now always replaces the old one
 - Settings → OK keeps the BBS you had picked in the toolbar
 - Tab onto the message list highlights the top message, so you can see
   where you are

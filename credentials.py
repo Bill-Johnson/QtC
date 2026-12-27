@@ -1,4 +1,4 @@
-# QtC v1.0.0-dev — credentials.py  (built 2026-12-09)
+# QtC v1.0.0-dev — credentials.py  (built 2026-12-27)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -199,6 +199,33 @@ def load_passwords(cfg):
     return cfg
 
 
+def _keyring_clear(key):
+    """Remove every copy of one login. A keyring can hold more than one
+    (see _keyring_set), and each delete takes only one of them."""
+    for _ in range(10):
+        try:
+            _backend.delete_password(SERVICE, _key_for(key))
+        except Exception:       # none left (or it can't be removed)
+            return
+
+
+def _keyring_set(key, pw):
+    """Save a password and make sure it is the one that comes back.
+
+    Items carried over when a desktop changes keyring programs (Fedora:
+    GNOME Keyring -> oo7) have an extra attribute, so a save adds a second
+    item instead of replacing the old one, and lookups keep finding the
+    old one: a changed password never took (Bill, 2026-12-27). Raises if
+    the new one still doesn't come back."""
+    _backend.set_password(SERVICE, _key_for(key), pw)
+    if _backend.get_password(SERVICE, _key_for(key)) == pw:
+        return
+    _keyring_clear(key)
+    _backend.set_password(SERVICE, _key_for(key), pw)
+    if _backend.get_password(SERVICE, _key_for(key)) != pw:
+        raise RuntimeError("the keyring kept an older password")
+
+
 def store_passwords(cfg, use_keyring):
     """Put every password where the setting says, on Settings save.
     `cfg` holds plain passwords (from load_passwords + the dialog).
@@ -223,7 +250,7 @@ def store_passwords(cfg, use_keyring):
             continue
         if use_keyring and pw:
             try:
-                _backend.set_password(SERVICE, _key_for(key), pw)
+                _keyring_set(key, pw)
                 h["password"] = ""
                 h["password_in_keyring"] = True
                 wanted.add(key)
@@ -241,9 +268,6 @@ def store_passwords(cfg, use_keyring):
     # entry deleted, login cleared).
     for key in set(app.get("keyring_keys", [])) - wanted:
         if _backend is not None:
-            try:
-                _backend.delete_password(SERVICE, _key_for(key))
-            except Exception:
-                pass
+            _keyring_clear(key)
     app["keyring_keys"] = sorted(wanted)
     return problems

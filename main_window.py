@@ -1,4 +1,4 @@
-# QtC v1.0.0-dev — main_window.py  (built 2026-12-25)
+# QtC v1.0.0-dev — main_window.py  (built 2026-12-27)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 APP_VERSION = "1.0.0-dev"  # keep in sync with header comment
-BUILD_DATE  = "2026-12-25"  # keep in sync with the header's "(built …)" date
+BUILD_DATE  = "2026-12-27"  # keep in sync with the header's "(built …)" date
 """
 QtC — Main Window (PyQt6)
 v0.2 — Quick-connect bar, auto-download, terminal swap button
@@ -81,7 +81,8 @@ def vara_modem_names(config: dict = None, extra: str = "") -> list:
 
 
 AGW_DEFAULT_PORT = 8000   # Direwolf and QtSoundModem both default here
-from bbs_session import BBSSession, BBSMailSummary, DownloadAborted, SendAbandoned
+from bbs_session import (BBSSession, BBSMailSummary, DownloadAborted,
+                         SendAbandoned, MAX_SUBJECT_BYTES, fit_subject)
 
 from database import MessageDatabase, ContactsDB, forget_bulletins_seen
 import credentials
@@ -1677,13 +1678,20 @@ class ComposeDialog(_RememberSize, QDialog):
         # a 30 KB line into the BBS's input handling.
         self.to_edit.setMaxLength(80)
         self.at_bbs_edit.setMaxLength(80)
-        self.subject_edit.setMaxLength(128)
+        # The subject's cap is what the BBS keeps (see MAX_SUBJECT_BYTES).
+        self.subject_edit.setMaxLength(MAX_SUBJECT_BYTES)
+        self.subject_note = QLabel(
+            f"Subject is full: the BBS keeps {MAX_SUBJECT_BYTES} characters.")
+        self.subject_note.setStyleSheet("font-size: 12px;")
+        self.subject_note.setVisible(False)
+        self.subject_edit.textChanged.connect(self._on_subject_changed)
         self.type_combo   = QComboBox()
         self.type_combo.addItems(["Personal (P)", "Bulletin (B)"])
         self.at_bbs_edit.setPlaceholderText(
             "e.g. N0CALL.ST.USA.NOAM  (leave blank if unknown)")
         form.addRow("@ Home BBS:",  self.at_bbs_edit)
         form.addRow("Subject:",     self.subject_edit)
+        form.addRow("",             self.subject_note)
         form.addRow("Type:",        self.type_combo)
 
         # "Send immediately on next connection to any BBS" was here, and
@@ -1714,9 +1722,10 @@ class ComposeDialog(_RememberSize, QDialog):
             self.to_edit.setText(reply_to.get("from_call", ""))
             self.at_bbs_edit.setText(reply_to.get("bbs_source", ""))
             self.subject_edit.setText("Re: " + (reply_to.get("subject", "") or ""))
-            quoted = "\n".join(
-                f"> {l}" for l in (reply_to.get("body", "") or "").splitlines())
-            self.body_edit.setPlainText(f"\n\n--- Original ---\n{quoted}")
+            if reply_to.get("body"):     # empty = nothing to quote
+                quoted = "\n".join(
+                    f"> {l}" for l in reply_to["body"].splitlines())
+                self.body_edit.setPlainText(f"\n\n--- Original ---\n{quoted}")
 
         if draft:
             self.setWindowTitle("Compose Message — Draft")
@@ -1770,6 +1779,19 @@ class ComposeDialog(_RememberSize, QDialog):
         self.at_bbs_edit.setText(c.get("home_bbs") or "")
         self.save_link.setVisible(False)
         self.subject_edit.setFocus()
+
+    def _on_subject_changed(self, text):
+        """maxLength counts characters; accented letters are more than one
+        byte each, so trim those here. Say so once the box is full."""
+        fitted = fit_subject(text)
+        if fitted != text:
+            pos = self.subject_edit.cursorPosition()
+            self.subject_edit.setText(fitted)   # comes back through here
+            self.subject_edit.setCursorPosition(min(pos, len(fitted)))
+        # What was typed, not what is left: trimming a two-byte letter can
+        # leave 58, and that is still full.
+        self.subject_note.setVisible(
+            len(text.encode("utf-8", "replace")) >= MAX_SUBJECT_BYTES)
 
     def _on_to_changed(self, text):
         text = text.strip().upper()
@@ -2719,9 +2741,11 @@ class MailView(QWidget):
         is_notif    = folder == "notifications"
         self.btn_mark_all_read.setVisible(
             folder == "inbox" or is_notif or is_bulletin)
-        # No composing or replying to bulletins or QtC notifications
+        # No composing from a bulletin folder. Reply there writes to the
+        # bulletin's sender, as SR does on the BBS (user report, 2026-12-27).
+        # Nothing to answer in QtC's own notifications.
         self.btn_new.setVisible(not is_bulletin and not is_notif)
-        self.btn_reply.setVisible(not is_bulletin and not is_notif)
+        self.btn_reply.setVisible(not is_notif)
         self.btn_reply.setText("✏  Open Draft" if folder == "drafts"
                                else "↩  Reply")
         self.btn_delete.setVisible(True)
@@ -2854,7 +2878,7 @@ class MailView(QWidget):
         """Show message in preview pane, updating button states."""
         is_bulletin = folder == "bulletins" or folder.startswith("bulletin:")
         self.btn_delete.setEnabled(True)   # enabled for all folders including bulletins
-        self.btn_reply.setEnabled(folder in ("inbox", "drafts"))
+        self.btn_reply.setEnabled(folder in ("inbox", "drafts") or is_bulletin)
 
         # Every value below comes from the BBS (or a draft the user typed).
         # QLabel renders HTML, so a subject like <img src="/dev/zero"> would
@@ -6909,6 +6933,29 @@ class MainWindow(QMainWindow):
             self._set_status("Terminal mode — type commands manually.",
                              connected=True)
             self._check_outbox_for_terminal()
+            why = getattr(self.worker.session, "login_error", None) \
+                if self.worker else None
+            if why:
+                self.terminal.append(
+                    f"\n[{why} You can also type it here yourself.]\n",
+                    "#ff4444")
+                self._set_status(why, connected=True)
+
+    def _blocked_by_login(self, what: str) -> bool:
+        """True (and says so) when a Terminal-view Telnet connect is still
+        at the username or password prompt. The link is up, so the buttons
+        are on, but anything sent now is taken as the answer."""
+        s = self.worker.session if self.worker else None
+        if not getattr(s, "at_login_prompt", lambda: False)():
+            return False
+        self._on_log(f"[SYS] {what} not started — the BBS is still asking "
+                     "for a username or password")
+        QMessageBox.warning(self, "Not Logged In",
+            "The BBS is still asking for a username or password.\n\n"
+            "Finish logging in from Terminal view, or disconnect and check "
+            f"the Telnet login for this BBS. Then use {what} again.\n\n"
+            "Nothing was sent.")
+        return True
 
     def _check_outbox_for_terminal(self):
         """In Terminal/Debug view with no mail check running, still notify
@@ -7185,6 +7232,8 @@ class MainWindow(QMainWindow):
         if not self.worker or not self.worker.session:
             QMessageBox.warning(self, "Not Connected",
                 "Connect to a BBS first, then type 'files' to see available files.")
+            return
+        if self._blocked_by_login("Get File"):
             return
 
         dlg = QDialog(self)
@@ -7677,6 +7726,11 @@ class MainWindow(QMainWindow):
                         f"not your Home BBS ({home}).\n\n"
                         "Disconnect first, then press Refresh now again.")
                 return
+            if getattr(self.worker.session, "at_login_prompt",
+                       lambda: False)():
+                on_fail("The BBS is still asking for a username or password. "
+                        "Finish logging in from Terminal view, then try again.")
+                return
             self._lc_refresh = r
             on_status("Fetching categories…", False)
             self.worker.do_list_categories(open_dialog=False)
@@ -8004,6 +8058,8 @@ class MainWindow(QMainWindow):
         if not (self.worker and self.worker.session):
             QMessageBox.warning(self, "Not Connected",
                 "Connect to a BBS first, then press Send / Receive.")
+            return
+        if self._blocked_by_login("Send / Receive"):
             return
         if self._auto_run_active:
             # QtC is already driving this session: a Mail view Connect, a
@@ -8352,12 +8408,21 @@ class MainWindow(QMainWindow):
         if not self._current_row_id:
             return
         # In Drafts the same button reads "Open Draft"
-        if getattr(self, "_current_row_folder", "") == "drafts":
+        folder = getattr(self, "_current_row_folder", "")
+        if folder == "drafts":
             self._on_open_draft()
             return
-        for rd in self.db.get_inbox():
+        # Ids are per table: an Inbox message can share a bulletin's id.
+        is_bulletin = folder == "bulletins" or folder.startswith("bulletin:")
+        for rd in (self.db.get_bulletins() if is_bulletin
+                   else self.db.get_inbox()):
             if rd["id"] == self._current_row_id:
-                if self._run_compose(reply_to=dict(rd)):
+                rd = dict(rd)
+                if is_bulletin:
+                    # Personal, to the sender, and no quote: a bulletin can
+                    # be 15 KB, and SR sends none of it back (Bill).
+                    rd["body"] = ""
+                if self._run_compose(reply_to=rd):
                     QMessageBox.information(self, "Queued",
                         "Reply saved to outbox.")
                 break

@@ -1,4 +1,4 @@
-# QtC v1.0.0-dev — bbs_session.py  (built 2026-12-24)
+# QtC v1.0.0-dev — bbs_session.py  (built 2026-12-27)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -660,6 +660,19 @@ def clean_field(text: str) -> str:
     return _CTRL_RE.sub("", (text or "").replace("\r", " ").replace("\n", " "))
 
 
+# LinBPQ clamps a typed title to 60 bytes COUNTING the Enter that ends it
+# (ProcessMsgTitle), so 59 survive and the rest vanish without a word:
+# "...December 25th" arrived as "25t" (user report, 2026-12-27).
+MAX_SUBJECT_BYTES = 59
+
+
+def fit_subject(text: str) -> str:
+    """The subject as the BBS will keep it. Bytes, not characters: an
+    accented letter is two in UTF-8, and is never cut in half."""
+    raw = clean_field(text).encode("utf-8", errors="replace")
+    return raw[:MAX_SUBJECT_BYTES].decode("utf-8", errors="ignore")
+
+
 def neutralize_body(lines: List[str]) -> List[str]:
     """Make sure the body can't end the message early (security review
     2026-11-23, #5). A body line that starts with /EX would close the
@@ -879,6 +892,9 @@ class BBSSession:
         # Why the last connect_and_login() failed, when QtC knows better
         # than the generic "check callsign" (read by main_window).
         self.login_error       = None
+        # Terminal view on Telnet: True until the BBS has let us in. The
+        # link is up well before that (see at_login_prompt()).
+        self._login_open       = False
         self.page_length       = 0                # lines per page; 0 = paging off
         self._rf_connected_cb  = None             # called when RF link is up
         self.session_log: List[str] = []
@@ -1263,6 +1279,7 @@ class BBSSession:
         answer goes only once its prompt has actually arrived — if one never
         shows, the user takes it from there. The prompts still stream to the
         Terminal; the password is masked in the log by _send()."""
+        self._login_open = True
         if not self.telnet_user:
             self._log("SYS", "No login saved for this BBS — type your "
                              "username and password")
@@ -1279,6 +1296,46 @@ class BBSSession:
             self._log("SYS", "No password prompt seen — type it yourself")
             return
         self._send(self.password)
+
+        # Wait for the server's answer, only looking at it: the text stays
+        # buffered for learn_prompt(). A refusal is the prompt again; any
+        # other text means we are in.
+        import time as _time
+        prompts = [self.PROMPT_PASSWORD] + self.PROMPT_LOGIN_ALT
+        end = _time.time() + 10
+        while (_time.time() < end and self._link_up()
+               and not getattr(self.transport, "abort_requested",
+                               lambda: False)()):
+            tail = self._unread_tail()
+            if tail.endswith(tuple(prompts)):
+                self.login_error = self.TELNET_LOGIN_REFUSED
+                self._log("SYS", self.login_error)
+                return
+            last = tail.splitlines()[-1] if tail else ""
+            if last and not any(p.startswith(last) for p in prompts):
+                self._login_open = False
+                return
+            _time.sleep(0.05)
+
+    def _unread_tail(self) -> str:
+        """The end of what the BBS has sent and nothing has read yet,
+        lower case, without trailing blanks. "" when there is none."""
+        peek = getattr(self.transport, "peek_input", None)
+        try:
+            return peek()[-200:].rstrip().lower() if peek else ""
+        except Exception:
+            return ""
+
+    def at_login_prompt(self) -> bool:
+        """True while a Terminal-view Telnet connect is still being asked
+        for a username or password. A mail command sent now would be taken
+        as the answer (`sp N0CALL` was, Bill 2026-12-27)."""
+        if self._login_open:
+            tail = self._unread_tail()
+            if tail and not tail.endswith(
+                    tuple([self.PROMPT_PASSWORD] + self.PROMPT_LOGIN_ALT)):
+                self._login_open = False
+        return self._login_open
 
     def learn_prompt(self):
         """Pick up the BBS prompt from what the Terminal has already shown.
@@ -2080,7 +2137,7 @@ class BBSSession:
         """
         to_call = clean_field(to_call).strip().upper()
         at_bbs  = clean_field(at_bbs).strip()
-        subject = clean_field(subject)
+        subject = fit_subject(subject)
 
         if msg_type.upper() == "P":
             cmd = f"sp {to_call}"
