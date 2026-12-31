@@ -35,8 +35,9 @@ json.dump({
 os.environ["XDG_DATA_HOME"] = sandbox
 os.environ["APPDATA"] = sandbox
 import main_window as M
-M._CONFIG_PATH = cfg_path                     # never touch the real one
-M._CONFIG_BAK  = cfg_path + ".bak"
+import config as CFG  # settings storage moved here (refactor step 1)
+CFG._CONFIG_PATH = cfg_path                     # never touch the real one
+CFG._CONFIG_BAK  = cfg_path + ".bak"
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtCore import QEvent, Qt

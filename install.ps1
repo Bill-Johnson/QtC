@@ -91,7 +91,7 @@ if ($LASTEXITCODE -eq 0) {
 
 # --- 3. Verify all source files match version ---
 Write-Host "Verifying version headers..."
-$files = @("main_window.py","bbs_session.py","transport.py","database.py","ptt.py","credentials.py")
+$files = @("main_window.py","bbs_session.py","transport.py","database.py","ptt.py","credentials.py","config.py","mailcall.py","session_runner.py")
 foreach ($f in $files) {
     if (-not (Test-Path $f)) {
         Write-Host "  ERROR: $f not found in current directory." -ForegroundColor Red

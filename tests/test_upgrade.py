@@ -83,7 +83,8 @@ for (t,) in con.execute("SELECT name FROM sqlite_master WHERE type='table' "
 con.close()
 
 import main_window as M
-assert os.path.dirname(M._CONFIG_PATH) == qtc_dir, M._CONFIG_PATH
+import config as CFG  # settings storage moved here (refactor step 1)
+assert os.path.dirname(CFG._CONFIG_PATH) == qtc_dir, CFG._CONFIG_PATH
 from PyQt6.QtWidgets import QApplication, QMessageBox
 app = QApplication([])
 popups = []
@@ -155,8 +156,8 @@ def compare(label, old, new):
 w = M.MainWindow()
 check("MainWindow starts on the old files", True)
 check("config.json was not treated as damaged",
-      M._CONFIG_RECOVERY is None, M._CONFIG_RECOVERY)
-on_disk = json.load(open(M._CONFIG_PATH, encoding="utf-8"))
+      CFG._CONFIG_RECOVERY is None, CFG._CONFIG_RECOVERY)
+on_disk = json.load(open(CFG._CONFIG_PATH, encoding="utf-8"))
 check("what start-up saved matches what it uses", on_disk == w.config)
 
 # ── 2. Settings kept ───────────────────────────────────────────────────

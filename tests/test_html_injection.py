@@ -22,7 +22,8 @@ json.dump({
 }, open(cfg_path, "w"))
 
 import main_window as M
-M._CONFIG_PATH = cfg_path
+import config as CFG  # settings storage moved here (refactor step 1)
+CFG._CONFIG_PATH = cfg_path
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication
 app = QApplication([])

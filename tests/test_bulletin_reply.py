@@ -23,8 +23,9 @@ json.dump({
 os.environ["XDG_DATA_HOME"] = sandbox
 os.environ["APPDATA"] = sandbox
 import main_window as M
-M._CONFIG_PATH = cfg_path                     # never touch the real one
-M._CONFIG_BAK  = cfg_path + ".bak"
+import config as CFG
+CFG._CONFIG_PATH = cfg_path                     # never touch the real one
+CFG._CONFIG_BAK  = cfg_path + ".bak"
 from bbs_session import BBSMessage
 from PyQt6.QtWidgets import QApplication
 app = QApplication([])

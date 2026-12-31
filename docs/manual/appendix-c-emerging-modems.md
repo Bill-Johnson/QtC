@@ -32,7 +32,7 @@ always right here: the right version is the one the BBS has.
 
 ## C.2 Set up the BBS entry in QtC
 
-1. Open **Settings → 📡 BBS List** and click **➕ Add**.
+1. Open **File → BBS List…** and click **➕ Add**.
 2. Fill in **Name:** and **Callsign:** as for any BBS (Chapter 4).
 3. **Transport:** pick **Data2G**, **Mercury** or **VardeFM**.
 4. **Bandwidth:** **500** or **2300** for Data2G and Mercury. Use what the sysop tells you.

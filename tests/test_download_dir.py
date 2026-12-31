@@ -20,8 +20,8 @@ os.environ["XDG_DATA_HOME"] = sandbox
 os.environ["APPDATA"] = sandbox
 
 import main_window as M
-M._CONFIG_PATH = cfg_path
-M._CONFIG_BAK = cfg_path + ".bak"
+import config as CFG            # settings storage lives here on refactor
+CFG._CONFIG_PATH = cfg_path; CFG._CONFIG_BAK = cfg_path + ".bak"
 from PyQt6.QtWidgets import QApplication, QDialog, QLineEdit
 app = QApplication([])
 

@@ -83,8 +83,8 @@ check("B2 Channel hint is in QtSoundModem's words",
       f"got {dlg2.l_agw_radio_hint.text()!r}")
 
 # ════ B4 — BBS table columns ════════════════════════════════════════
-LBL = mw.SettingsDialog._BBS_TRANSPORT_LABEL
-NA  = mw.SettingsDialog._BBS_NA
+LBL = mw.BBSListDialog._BBS_TRANSPORT_LABEL
+NA  = mw.BBSListDialog._BBS_NA
 check("B4 Type column label for direwolf", LBL.get("direwolf") == "Direwolf",
       f"got {LBL.get('direwolf')!r}")
 check("B4 Type column label for soundmodem",

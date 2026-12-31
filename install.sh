@@ -127,7 +127,7 @@ install_app_files() {
     # Verify all files carry matching version headers
     echo "  Verifying file versions..."
     mismatch=0
-    for f in main_window.py bbs_session.py transport.py database.py ptt.py credentials.py; do
+    for f in main_window.py bbs_session.py transport.py database.py ptt.py credentials.py config.py mailcall.py session_runner.py; do
         ver=$(head -1 "$INSTALL_DIR/$f" 2>/dev/null | grep -o "v[0-9.a-z-]*" | head -1)
         if [ -z "$ver" ]; then
             echo "  WARNING: $f has no version header"
@@ -135,12 +135,12 @@ install_app_files() {
         fi
     done
     # Check they all match
-    vers=$(for f in main_window.py bbs_session.py transport.py database.py ptt.py credentials.py; do
+    vers=$(for f in main_window.py bbs_session.py transport.py database.py ptt.py credentials.py config.py mailcall.py session_runner.py; do
         head -1 "$INSTALL_DIR/$f" 2>/dev/null | grep -o "v[0-9.a-z-]*" | head -1
     done | sort -u | wc -l)
     if [ "$vers" -gt 1 ]; then
         echo "  WARNING: Version mismatch detected across files!"
-        for f in main_window.py bbs_session.py transport.py database.py ptt.py credentials.py; do
+        for f in main_window.py bbs_session.py transport.py database.py ptt.py credentials.py config.py mailcall.py session_runner.py; do
             echo "    $(head -1 "$INSTALL_DIR/$f" 2>/dev/null)"
         done
     else

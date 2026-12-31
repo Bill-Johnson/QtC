@@ -91,6 +91,9 @@ a = Analysis(
         'database',
         'ptt',
         'credentials',
+        'config',
+        'mailcall',
+        'session_runner',
         # Optional system keyring for Telnet passwords (credentials.py).
         # macOS Keychain backend; keyring finds its backends through
         # importlib.metadata entry points, which needs 'email'.

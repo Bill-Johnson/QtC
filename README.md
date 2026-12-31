@@ -22,6 +22,13 @@ Developed by **Bill Johnson KC9MTP** — Valparaiso, Indiana.
 
 ### New on dev since 1.0
 
+- **Messages are listed by date**, newest first, whichever BBS they came from. Click a column header to sort by it, and again to reverse
+- **BBS List** has its own window, **File → BBS List**, with a search box (it was a Settings tab)
+- **Sending the Outbox:** the question names the BBS you're on, and you can turn it off with **Do not ask again**. QtC still asks on a BBS that isn't your Home BBS. The "saved to outbox" pop-up can be turned off too
+- **Move to Drafts** takes a message back out of the Outbox to fix or hold it
+- **Right-click a message** to reply. Reply now fills in **@ Home BBS** from your Address Book
+- **Settings → App** is grouped by kind of setting
+- **macOS:** QtC can be built as a Mac app ([BUILD_MAC.md](BUILD_MAC.md)), contributed by K1PDX
 - **[CONTRIBUTING.md](CONTRIBUTING.md):** how to report bugs, test, and send a pull request
 - The splash screen and icon generator draws full-size lettering on computers without the usual Linux or Windows fonts, such as a Mac
 
@@ -181,7 +188,7 @@ with your OS, the modem and its version, what you did, and the Debug view text
 
 ![BBS List](screenshots/6_BBS_List_v0.16.png)
 
-*Settings → BBS List — VARA HF, VARA FM, Telnet, Direwolf, (Qt)SoundModem, Data2G and Mercury entries*
+*File → BBS List — VARA HF, VARA FM, Telnet, Direwolf, (Qt)SoundModem, Data2G and Mercury entries*
 
 ![BBS entry](screenshots/7_BBS_Entry_v0.16.png)
 
@@ -467,9 +474,9 @@ way as on Linux: `pip install -r requirements.txt` then `python3 main_window.py`
 ## First-Time Setup
 
 1. Open **File → Settings → My Station** — enter callsign, name, QTH, and Home BBS
-2. Go to the **BBS List** tab — add your BBS with its transport (VARA HF, VARA FM, Direwolf, (Qt)SoundModem, Telnet, or an emerging modem). A Telnet BBS gets its username and password here. Each entry also has a **Page limit (OP)**: keep it around 20 on slow HF, raise it (or 0 for off) on fast links
-3. Go to the **PTT** tab — for VARA, select the serial port and signal (RTS recommended for Digirig), or **CAT via flrig / rigctld** for a radio keyed over CAT
-4. Close Settings, select your BBS from the dropdown, and click **⚡ Connect**
+2. Go to the **PTT** tab — for VARA, select the serial port and signal (RTS recommended for Digirig), or **CAT via flrig / rigctld** for a radio keyed over CAT. Click **OK**
+3. Open **File → BBS List** — add your BBS with its transport (VARA HF, VARA FM, Direwolf, (Qt)SoundModem, Telnet, or an emerging modem). A Telnet BBS gets its username and password here. Each entry also has a **Page limit (OP)**: keep it around 20 on slow HF, raise it (or 0 for off) on fast links
+4. Click **OK**, then select your BBS from the dropdown, and click **⚡ Connect**
 5. After your first connect to your Home BBS, open **Settings → Bulletins** — QtC has already pulled the category list off the node. Tick the ones you want (SITREP, WX, …); **🔄 Refresh now** fetches a fresh list any time — it connects, gets the list and hangs up
 
 On your first connection QtC will ask whether to download all personal messages or new only. After that, only new messages (PN) are fetched automatically — keeping sessions short and efficient over slow RF links.
@@ -522,7 +529,7 @@ themselves, but can use this too if you prefer. Packet modems always key the rad
 
 ## Emerging Modems Setup
 
-1. **Settings → BBS List → Add/Edit** — Transport **Mercury**, **Data2G** or **VardeFM**;
+1. **File → BBS List → Add/Edit** — Transport **Mercury**, **Data2G** or **VardeFM**;
    **Host** `127.0.0.1` (or the computer running the modem); **Command port** = the
    modem's command port (8300 by default for all three — use a different one if you
    run two modems on one computer). The data port is always the next number

@@ -9,12 +9,13 @@ os.environ["XDG_DATA_HOME"] = os.environ["APPDATA"] = sandbox
 import main_window as M
 from ptt import MAX_TX_S
 from PyQt6.QtWidgets import QApplication, QTabWidget, QLabel
-M._CONFIG_PATH = os.path.join(sandbox, "config.json")
-M._CONFIG_BAK = M._CONFIG_PATH + ".bak"
+import config as CFG
+CFG._CONFIG_PATH = os.path.join(sandbox, "config.json")
+CFG._CONFIG_BAK = CFG._CONFIG_PATH + ".bak"
 cfg = {"user": {"callsign": "N0CALL", "home_bbs": "N0CALL.ST.USA.NOAM"},
        "app": {"data_dir": os.path.join(sandbox, "data")}, "bbs_list": [],
        "bulletins": {"check_on_connect": True, "subscriptions": ["WX"]}}
-json.dump(cfg, open(M._CONFIG_PATH, "w"))
+json.dump(cfg, open(CFG._CONFIG_PATH, "w"))
 app = QApplication([])
 app.setStyle("Fusion")
 fails = 0
@@ -29,10 +30,13 @@ def check(name, cond, detail=""):
 d = M.SettingsDialog(cfg)
 tabs = d.findChild(QTabWidget)
 d.show()
+# By name: its position changes when tabs are added or moved.
+ptt_tab = next(tabs.widget(i) for i in range(tabs.count())
+               if "PTT" in tabs.tabText(i))
 for mode in ("flrig", "rigctld"):
     d.ptt_mode.setCurrentIndex(d._PTT_MODES.index(mode))
     app.processEvents()
-    text = " ".join(q.text() for q in tabs.widget(2).findChildren(QLabel))
+    text = " ".join(q.text() for q in ptt_tab.findChildren(QLabel))
     check(f"PTT tab, {mode}: says {MAX_TX_S:.0f} seconds",
           f"{MAX_TX_S:.0f} seconds" in text, text[-300:])
 tabs.setCurrentWidget(d._tab_bulletins)

@@ -17,6 +17,7 @@ app = QApplication.instance() or QApplication([])
 
 import bbs_session as bs
 import main_window as mw
+import session_runner as SR  # the session engine moved here (refactor step 3)
 
 fails = []
 def check(name, cond, extra=""):
@@ -89,7 +90,7 @@ check("existing value untouched", cfg["bbs_list"][2]["page_limit"] == 40)
 check("migration runs once", mw.migrate_page_limits(cfg) == 0)
 
 # _maybe_set_page_length: right value, right record key
-mw.save_config = lambda c: None
+SR.save_config = lambda c: None
 class OPSession:
     def __init__(self): self.sent = []; self.page_length = 0
     def set_page_length(self, n): self.sent.append(n); return "confirmed"
@@ -183,12 +184,12 @@ auto = w.config["bulletins"].setdefault("auto_category_update", {})
 auto["known_categories"] = [["ALL", 1], ["WX", 35]]
 auto["last_lc_at"] = "2026-12-01T00:00:00Z"
 _saved = []
-_orig_save = mw.save_config
-mw.save_config = lambda c: _saved.append(1)
+_orig_save = SR.save_config
+SR.save_config = lambda c: _saved.append(1)
 try:
     w._run_connect_lc()
 finally:
-    mw.save_config = _orig_save
+    SR.save_config = _orig_save
 check("no answer: known list kept",
       auto["known_categories"] == [["ALL", 1], ["WX", 35]], auto)
 check("no answer: last_lc_at not reset",

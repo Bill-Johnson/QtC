@@ -11,7 +11,7 @@ Many hams run their modem on a separate PC in the shack. QtC can use any of its 
 1. Find that PC's network address. On it, open **Settings → Network & internet**. Click
    **Ethernet**, or **Wi-Fi** and then the network you're connected to. Look for **IPv4
    address**, for example `192.168.1.50`.
-2. In QtC, edit the BBS entry (**Settings → 📡 BBS List → ✏ Edit**) and put that address
+2. In QtC, edit the BBS entry (**File → BBS List… → ✏ Edit**) and put that address
    in **Host** instead of `127.0.0.1`. Leave the port as it is.
 3. On the modem's PC, make sure Windows treats your home network as **Private**, not
    **Public**. On the same page, under **Network profile type**, pick **Private
@@ -38,7 +38,7 @@ A busy BBS can send a long list in one go. On a slow radio link that ties up the
 for minutes. The **page limit** makes the BBS stop every so many lines and wait; QtC then
 decides whether to carry on.
 
-Each BBS entry has its own **Page limit (OP)** (**Settings → 📡 BBS List → ✏ Edit**):
+Each BBS entry has its own **Page limit (OP)** (**File → BBS List… → ✏ Edit**):
 
 - **About 20** is right for slow links: HF, and 300 or 1200 baud packet. New entries
   start at 20.

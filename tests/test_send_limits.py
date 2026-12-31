@@ -52,7 +52,8 @@ json.dump({"user": {"callsign": "N0CALL"}, "bbs_list": [],
            "bulletins": {"check_on_connect": False, "subscriptions": []}},
           open(cfg_path, "w"))
 import main_window as M
-M._CONFIG_PATH = cfg_path
+import config as CFG  # settings storage moved here (refactor step 1)
+CFG._CONFIG_PATH = cfg_path
 from PyQt6.QtWidgets import QApplication, QLineEdit
 app = QApplication([])
 w = M.MainWindow()

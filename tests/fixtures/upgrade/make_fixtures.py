@@ -93,7 +93,8 @@ with open(os.path.join(qtc_dir, "config.json"), "w") as f:
     json.dump(cfg, f, indent=4)
 
 import main_window as M
-assert os.path.dirname(M._CONFIG_PATH) == qtc_dir, M._CONFIG_PATH
+import config as CFG  # settings storage moved here (refactor step 1)
+assert os.path.dirname(CFG._CONFIG_PATH) == qtc_dir, CFG._CONFIG_PATH
 from PyQt6.QtWidgets import QApplication, QMessageBox
 app = QApplication([])
 # Answer any confirm box the way a user saving their settings would.

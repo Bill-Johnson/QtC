@@ -20,9 +20,10 @@ Who you are. Chapter 3.
 
 Telnet logins aren't here: each Telnet BBS entry has its own (Chapter 4).
 
-## 📡 BBS List
+## BBS List
 
-The BBSes you connect to. Chapter 4. **➕ Add**, **✏ Edit** and **🗑 Remove** manage the
+The BBSes you connect to. Chapter 4. This one isn't a Settings tab: open it from
+**File → BBS List…**. **➕ Add**, **✏ Edit** and **🗑 Remove** manage the
 list. Each entry has:
 
 | Setting | What it is |
@@ -78,7 +79,8 @@ Scheduled connects to your Home BBS. Chapter 13.
 
 ## ⚙️ App
 
-How QtC looks and behaves.
+How QtC looks and behaves, in four groups: **Appearance**, **Sending mail**, **BBS text**,
+and **Storage and passwords**.
 
 ![Settings, App tab](images/17_Settings_App.png)
 
@@ -92,6 +94,19 @@ background. Close and restart QtC to see it.
 **Message font size:** sets the size of the text in the reading pane, from **8 pt** to
 **20 pt**. The preview under it shows the size as you change it.
 
+### Always ask me before sending my Outbox
+
+On at first: after a Mail view connect, QtC asks before it sends what's in your Outbox.
+Untick it and QtC sends without asking on your Home BBS. It still asks on any other BBS,
+in case you connected to the wrong one. A Mail-Call check never asks, and Terminal view
+never sends by itself.
+
+### Tell me when a message is saved to my Outbox
+
+On at first: a small window says so each time you finish a message. Untick it, or tick
+**Do not show this again** in that window, and QtC only notes it in the status line at the
+bottom.
+
 ### Character set
 
 **Character set:** is how QtC turns the bytes the BBS sends into letters.
@@ -102,12 +117,6 @@ background. Close and restart QtC to see it.
 
 If a bulletin's boxes or lines come out as odd symbols, switch to CP437 and read it in
 the **Terminal** view (Chapter 9). Switch back to UTF-8 afterwards.
-
-### Data directory
-
-**Data directory:** is where QtC keeps your messages. Leave it at **data**, which is
-inside QtC's own folder (Appendix D). Changing it takes effect the next time QtC starts,
-and QtC doesn't move your existing messages for you.
 
 ### Default page limit (OP)
 
@@ -124,6 +133,12 @@ and QtC doesn't move your existing messages for you.
 - A low limit is good manners on slow HF: a month of bulletins doesn't arrive as one long
   listing that ties up the frequency.
 - Telnet BBSes never page.
+
+### Data directory
+
+**Data directory:** is where QtC keeps your messages. Leave it at **data**, which is
+inside QtC's own folder (Appendix D). Changing it takes effect the next time QtC starts,
+and QtC doesn't move your existing messages for you.
 
 ### Passwords
 

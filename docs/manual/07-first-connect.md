@@ -47,8 +47,9 @@ Watch the status line at the bottom of the window. A first connect goes like thi
    categories the BBS carries, so you can pick the ones you want later in **Settings →
    📋 Bulletins** (Chapter 12). It does this again on your first connect after you change
    your Home BBS.
-8. **Outbox.** If you wrote messages while offline, QtC asks **"… message(s) waiting in
-   outbox — send now?"**
+8. **Outbox.** If you wrote messages while offline, QtC says how many are waiting and asks
+   **"Send to N0CALL-1 now?"**, with the BBS you're on. Tick **Do not ask again, always
+   send** if you'd rather it just sent them from then on (Chapter 10).
 9. **Hang up.** When it's all done, the status line says **Session complete —
    disconnecting…** and QtC ends the link.
 

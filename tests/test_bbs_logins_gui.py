@@ -43,8 +43,9 @@ json.dump({"user": {"callsign": "N0CALL", "telnet_user": "n0call",
            "bbs_list": [CLUB, HOME]}, open(cfg_path, "w"))
 
 import main_window as M
-M._CONFIG_PATH = cfg_path
-M._CONFIG_BAK = cfg_path + ".bak"
+import config as CFG  # settings storage moved here (refactor step 1)
+CFG._CONFIG_PATH = cfg_path
+CFG._CONFIG_BAK = cfg_path + ".bak"
 from PyQt6.QtWidgets import QApplication, QLabel, QMessageBox
 app = QApplication([])
 

@@ -16,17 +16,46 @@ WHAT THIS IS
   1.0.0 plus the changes below.
 
 NEW
+  - Right-click a message to reply. In Drafts it opens the draft, and
+    in the Outbox it moves the message to Drafts. Asked for by a user.
+  - "Do not show this again" on the "saved to outbox" pop-up, and "Tell
+    me when a message is saved to my Outbox" in Settings -> App. With it
+    off, the status line says so instead.
+  - "Do not ask again, always send" on the question QtC asks before it
+    sends your Outbox, and "Always ask me before sending my Outbox" in
+    Settings -> App. QtC still asks unless you turn it off, and always
+    on a BBS that isn't your Home BBS. Works for radio and Telnet.
+    Asked for by a user.
+  - That question now names the BBS you are connected to.
+  - Move to Drafts: take a message back out of the Outbox to fix it or
+    hold it.
+  - Sort the message list: click a column header, click again to
+    reverse. QtC remembers the choice for each folder. Asked for by
+    a user.
   - macOS: QtC can be built as a Mac app (QtC.app), for Apple Silicon
     and Intel Macs. See BUILD_MAC.md. Contributed by K1PDX (pull request
     #11). Radio, PTT and modem use on a Mac still needs more testing.
     The Mac download starts with the 1.1 release.
 
 FIXED
+  - Reply left "@ Home BBS" blank even when the sender was in the
+    Address Book. It now fills in their Home BBS.
+  - After new mail came down, answering No to "send now?" asked the same
+    question a second time.
   - make_splash.py: the "QtC" lettering in the splash and icon is full
     size on computers without the usual Linux or Windows fonts, such as
     a Mac. It came out tiny there. Found through pull request #11.
 
 CHANGED
+  - The BBS List has its own window, File -> BBS List, with a search box.
+    It was a tab in Settings. If you remove or change the entry Mail-Call
+    uses, so that it no longer fits, Mail-Call turns off and says so.
+  - Settings -> App is grouped into Appearance, Sending mail, BBS text,
+    and Storage and passwords.
+  - Messages are listed by date, newest first, whichever BBS they came
+    from. They were listed by BBS message number, so mail from two
+    BBSes, or from a BBS whose numbers started over, was mixed up. The
+    Outbox still starts with the oldest, the order it is sent in.
   - Clearer pop-ups: a connection error, a failed category refresh, a
     blank callsign, the Mail-Call RF notice and a failed bulletin reset
     now say what they are about in the text itself. macOS doesn't show

@@ -21,7 +21,7 @@ From left to right:
 
 | Item | What it does |
 |---|---|
-| **BBS:** | Picks one of the BBSes you saved in **Settings → 📡 BBS List** (Chapter 4). Picking one fills in the rest of the toolbar. |
+| **BBS:** | Picks one of the BBSes you saved in **File → BBS List…** (Chapter 4). Picking one fills in the rest of the toolbar. |
 | **Mode:** | How to reach the BBS: VARA HF, VARA FM or another sound-card modem, or Direwolf / (Qt)SoundModem for AX.25 packet. Telnet entries show **Call:**, **IP:** and **Port:** here instead. |
 | **Call:** | The BBS's callsign, with its SSID (`N0BBS-1`). |
 | **BW:** | The modem's bandwidth. It must match the BBS. Packet modes hide it. |
@@ -74,9 +74,8 @@ Terminal or Debug view (Chapter 7).
 A folder with something new in it shows a count, for example **📥 Inbox (3 new)** or
 **📋 Bulletins (12 new)**.
 
-The **Inbox** holds mail from every BBS you use. Message numbers belong to each BBS,
-so a mailbox you collect from two BBSes can show numbers that look out of order. Use
-**🔍 Search** to find a message by sender or subject (Chapter 9).
+The **Inbox** holds mail from every BBS you use, listed by date with the newest at the
+top. Use **🔍 Search** to find a message by sender or subject (Chapter 9).
 
 ## The message list
 

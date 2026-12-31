@@ -1,10 +1,10 @@
 # 4. Add your BBS
 
-Every BBS you connect to gets an entry in **Settings → 📡 BBS List**. Make one entry for
+Every BBS you connect to gets an entry in the **BBS List**. Open it from **File → BBS List…**. Make one entry for
 each BBS *and each way you reach it*. If you reach the same BBS by VARA FM at home and by
 Telnet when you travel, that's two entries.
 
-![Settings, BBS List tab, with one entry](images/BBS_List_1_Entry.png)
+![The BBS List, with one entry](images/BBS_List_1_Entry.png)
 
 As you add BBSes, and more ways to reach them, the list grows:
 
@@ -12,7 +12,7 @@ As you add BBSes, and more ways to reach them, the list grows:
 
 ## Adding an entry
 
-1. **File → Settings… → 📡 BBS List**.
+1. **File → BBS List…**.
 2. Click **➕ Add**. The **Add BBS Entry** window opens.
 3. Fill in the fields below, then click **OK**.
 

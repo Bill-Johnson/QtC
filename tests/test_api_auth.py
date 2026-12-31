@@ -17,13 +17,14 @@ def check(name, cond, extra=""):
     if not cond: fails.append(name)
 
 import main_window as M
+import config as CFG  # settings storage moved here (refactor step 1)
 cfg_path = os.path.join(M._APP_DIR, "config.json")
 json.dump({"user": {"callsign": "N0CALL"}, "bbs_list": [],
            "app": {"data_dir": os.path.join(sandbox, "data")},
            "mail_call": {"enabled": False},
            "bulletins": {"check_on_connect": False, "subscriptions": []}},
           open(cfg_path, "w"))
-M._CONFIG_PATH = cfg_path
+CFG._CONFIG_PATH = cfg_path
 from PyQt6.QtWidgets import QApplication
 app = QApplication([])
 w = M.MainWindow()

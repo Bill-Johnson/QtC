@@ -16,6 +16,7 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 import main_window as M
+import config as CFG  # settings storage moved here (refactor step 1)
 
 # Settings every new install must start with. Path -> expected value.
 GOLDEN = {
@@ -89,8 +90,8 @@ for k, v in (shipped.get("user") or {}).items():
 
 # 2. What QtC writes on first run
 d = tempfile.mkdtemp(prefix="qtc-golden-")
-M._CONFIG_PATH = os.path.join(d, "config.json")
-M._CONFIG_BAK = M._CONFIG_PATH + ".bak"
+CFG._CONFIG_PATH = os.path.join(d, "config.json")
+CFG._CONFIG_BAK = CFG._CONFIG_PATH + ".bak"
 first = M.load_config()
 common("first-run", first)
 # NOCALL / COM3 are ON PURPOSE (since v0.9.6): blank values crashed the

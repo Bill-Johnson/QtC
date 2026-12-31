@@ -52,14 +52,22 @@ folder it marks bulletins (Chapter 12).
 
 ## Answering a message
 
-Select the message and click **↩ Reply** (or press **Ctrl+R**). The Compose window
-opens addressed to the sender. Chapter 10 covers writing and sending.
+Select the message and click **↩ Reply**, press **Ctrl+R**, or right-click it and choose
+**Reply**. The Compose window opens addressed to the sender. Chapter 10 covers writing and sending.
+
+## Sorting the list
+
+The newest messages are at the top, whichever BBS they came from. The Outbox is the
+exception: it starts with the oldest, the order your messages are sent in.
+
+Click a column header to sort by that column, and click it again to reverse the order.
+A small arrow shows which column is in use. The narrow first column puts unread
+messages on top. QtC remembers your choice for each folder; all bulletin categories
+share one.
 
 ## Finding a message: 🔍 Search
 
-Message numbers belong to each BBS. If you collect mail from two BBSes, the Inbox can
-show numbers that look out of order, because each BBS counts on its own. The easiest
-way to find a particular message is to search for it.
+The easiest way to find a particular message is to search for it.
 
 1. Click **🔍 Search** under the list (or press **Ctrl+F**). A search bar opens above
    the list.

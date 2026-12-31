@@ -25,6 +25,8 @@ Inbox, outbox, sent, drafts — all per-operation connections (no persistent han
 
 import sqlite3
 import os
+import re
+from datetime import date, timedelta
 
 from bbs_session import fit_subject
 
@@ -53,6 +55,78 @@ def _make_private(path):
         _private_done.add(path)
     except OSError:
         pass
+
+
+# ── Order of the message list ──────────────────────────────────────
+
+SORT_COLUMNS = ("unread", "call", "subject", "date", "size")
+_MONTHS = {m: i for i, m in enumerate(
+    "jan feb mar apr may jun jul aug sep oct nov dec".split(), start=1)}
+
+
+def _iso_day(raw):
+    try:
+        return date.fromisoformat(str(raw or "")[:10])
+    except ValueError:
+        return None
+
+
+def message_day(row: dict):
+    """The day a message is dated, as a date, or None.
+
+    A BBS listing says only "31-Dec". The year is the latest one that does
+    not put the message after the day QtC saved it (two days' grace: a
+    BBS clock may be ahead, and created_at is UTC)."""
+    raw = str(row.get("date") or row.get("sent_at")
+              or row.get("created_at") or "").strip()
+    day = _iso_day(raw)
+    if day:
+        return day
+    saved = _iso_day(row.get("created_at"))
+    m = re.match(r"(\d{1,2})-([A-Za-z]{3})", raw)
+    month = _MONTHS.get(m[2].lower()) if m else None
+    if not month:
+        return saved
+    latest = (saved or date.today()) + timedelta(days=2)
+    for year in range(latest.year, latest.year - 9, -1):   # 9: 29-Feb
+        try:
+            day = date(year, month, int(m[1]))
+        except ValueError:
+            continue
+        if day <= latest:
+            return day
+    return saved
+
+
+def _date_key(row: dict):
+    raw = str(row.get("date") or row.get("sent_at")
+              or row.get("created_at") or "")
+    clock = raw[11:] if _iso_day(raw) else ""     # a BBS date has no time
+    # Same day: the BBS's own number, which only counts within one BBS.
+    return (message_day(row) or date.min, clock,
+            row.get("msg_number") or 0, row.get("id") or 0)
+
+
+def sort_messages(rows, column: str = "date", descending: bool = True,
+                  row_of=lambda r: r) -> list:
+    """Rows in the order the message list shows them. Rows that tie on the
+    chosen column are newest first either way. row_of gets the message out
+    of an item that carries more (search results)."""
+    def key(item):
+        rd = row_of(item)
+        if column == "unread":
+            return not rd.get("read", 1)
+        if column == "call":
+            return (rd.get("from_call") or rd.get("to_call") or "").casefold()
+        if column == "subject":
+            return (rd.get("subject") or "").strip().casefold()
+        if column == "size":
+            return (rd.get("size")
+                    or len((rd.get("body") or "").encode("utf-8")))
+        return _date_key(rd)
+    out = sorted(rows, key=lambda i: _date_key(row_of(i)), reverse=True)
+    # reverse=True keeps ties in their existing order, as sorted() does.
+    return sorted(out, key=key, reverse=descending)
 
 
 def init_db(db_file=None):
@@ -409,6 +483,21 @@ class MessageDatabase:
                 "SELECT * FROM outbox WHERE status='pending' ORDER BY created_at ASC"
             ).fetchall()
             return [dict(r) for r in rows]
+
+    def move_to_drafts(self, row_ids) -> list:
+        """Move waiting Outbox messages to Drafts and return their new ids.
+        One transaction: a message is never in both, or in neither."""
+        moved = []
+        with self._conn() as conn:
+            for row_id in row_ids:
+                cur = conn.execute(
+                    "INSERT INTO drafts (to_call, at_bbs, subject, body, msg_type) "
+                    "SELECT to_call, at_bbs, subject, body, msg_type "
+                    "FROM outbox WHERE id=? AND status='pending'", (row_id,))
+                if cur.rowcount == 1:
+                    moved.append(cur.lastrowid)
+                    conn.execute("DELETE FROM outbox WHERE id=?", (row_id,))
+        return moved
 
     def mark_sent(self, row_id: int):
         """Move outbox row to sent table and delete from outbox. The

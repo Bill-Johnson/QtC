@@ -12,7 +12,8 @@ out at your next connect.
 2. Fill in the fields (below).
 3. Type your message in the big box.
 4. Click **OK**. QtC says **Message to N0CALL saved to outbox. It goes out on your next
-   Send / Receive.**, and shows the Outbox.
+   Send / Receive.**, and shows the Outbox. Tick **Do not show this again** if you don't
+   need telling every time; the status line at the bottom still says it.
 
 QtC won't close the window until **To (callsign):** and **Subject:** are filled in. If
 one is blank, it says which and puts the cursor there, and nothing you typed is lost.
@@ -99,10 +100,12 @@ mark traffic you've taken.
 
 ## Replying
 
-Select a message and click **↩ Reply** (or press **Ctrl+R**). Compose opens with:
+Select a message and click **↩ Reply**, press **Ctrl+R**, or right-click the message and
+choose **Reply**. Compose opens with:
 
-- **To** set to the sender, and **@ Home BBS** left blank, so your BBS fills it in from
-  its White Pages
+- **To** set to the sender
+- **@ Home BBS** filled in if the sender is in your Address Book with a Home BBS. If not,
+  it's left blank, and your BBS looks it up in its White Pages.
 - **Subject** starting with `Re:`
 - the original message quoted under **--- Original ---**, each line starting with `>`
 
@@ -154,15 +157,28 @@ whichever BBS you connect to next, and that BBS forwards it on toward the recipi
 
 | You are… | What happens |
 |---|---|
-| **Connecting from Mail view** | After your new mail comes down, QtC asks **N message(s) waiting in outbox — send now?** Click **Yes** to send them. |
+| **Connecting from Mail view** | After your new mail comes down, QtC says how many messages are waiting and asks **Send to N0CALL-1 now?**, naming the BBS you're on. Click **Yes** to send them. |
 | **Already connected** | Click **🔄 Send / Receive** (or press **Ctrl+Shift+O**). It sends the Outbox, then checks for new mail. |
 | **On a Mail-Call check** | The Outbox goes out by itself, without asking (Chapter 13). |
 
 ![QtC asks before it sends the Outbox](images/Connect_Send_1_Waiting.png)
 
+**Tired of the question?** Tick **Do not ask again, always send** before you click **Yes**.
+From then on, a Mail view connect to your Home BBS sends the Outbox by itself, over radio
+and Telnet. To be asked again, open **Settings → ⚙️ App** and tick **Always ask me before sending my Outbox**.
+
+On any other BBS QtC still asks, and says it isn't your Home BBS. The Outbox goes to
+whichever BBS you connected to, and the question is your last chance to notice it's the
+wrong one. In Terminal view QtC never sends the Outbox by itself.
+
 Each message moves to **📨 Sent** once the BBS takes it.
 
 ![The same message in Sent, and the Outbox empty](images/Connect_1_Sent.png)
+
+**Spotted a mistake?** Until it goes out, select the message in **📤 Outbox** and click
+**📝 Move to Drafts**. QtC takes it out of the Outbox and shows it in **📝 Drafts**, where
+**✏ Open Draft** lets you fix it. It's also a way to hold a message back: nothing in Drafts
+is sent. You can select several and move them together.
 
 **Changed your mind?** A message in the Outbox can be deleted with **🗑 Delete** until it
 goes out. Once it's sent, it's on the BBS network and can't be pulled back from QtC.

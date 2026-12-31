@@ -42,7 +42,8 @@ json.dump({
 }, open(cfg_path, "w"))
 
 import main_window as M
-M._CONFIG_PATH = cfg_path                     # never touch the real one
+import config as CFG  # settings storage moved here (refactor step 1)
+CFG._CONFIG_PATH = cfg_path                     # never touch the real one
 from PyQt6.QtWidgets import QApplication, QDialog
 from PyQt6.QtCore import QTimer
 app = QApplication([])
@@ -66,7 +67,7 @@ def shut(w):
 
 
 # 1. No file yet: defaults
-check("state path sits beside config.json", M._ui_state_path() == STATE)
+check("state path sits beside config.json", CFG._ui_state_path() == STATE)
 w = M.MainWindow()
 check("no file: default main window size 1120 x 720",
       (w.width(), w.height()) == (1120, 720), f"{w.width()}x{w.height()}")

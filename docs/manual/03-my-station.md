@@ -3,9 +3,9 @@
 The first time you start QtC, it says **Welcome to QtC!** and opens the **Settings**
 window for you. You can open it again any time from **File → Settings…**.
 
-Settings has six tabs: **👤 My Station**, **📡 BBS List**, **🎙️ PTT**,
-**📋 Bulletins**, **📬 Mail-Call !!!** and **⚙️ App**. To get on the air you need the
-first three. This chapter covers **👤 My Station**.
+Settings has five tabs: **👤 My Station**, **🎙️ PTT**, **📋 Bulletins**,
+**📬 Mail-Call !!!** and **⚙️ App**. To get on the air you need the first two, plus an
+entry in the **BBS List**, which has its own window (Chapter 4). This chapter covers **👤 My Station**.
 
 ![Settings, My Station tab, with Callsign and Name filled in](images/My_Station_Minimal.png)
 
@@ -85,5 +85,5 @@ To learn more, and to see real BBS hierarchical addresses, see Appendix F.
 
 ## Next
 
-Click **📡 BBS List** to add the BBS you'll connect to (Chapter 4). You don't need to close
-Settings between tabs; **OK** saves everything at the end.
+Click **OK** to save. Then open **File → BBS List…** to add the BBS you'll connect to
+(Chapter 4).
