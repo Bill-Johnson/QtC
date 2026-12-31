@@ -7,15 +7,13 @@ only place that records what changed and when.
 
 
 ========================================================================
-1.0.0-dev  (2026-12-27)  — development branch, not a release
+1.0.0  (2026-12-31)
 ========================================================================
 
-WHAT THIS IS
-  The public dev branch on its way to v1.0 (planned for New Year). Run it
-  from a git clone (see README.md); there are no release downloads for
-  -dev builds. It is 0.16.2-beta plus the v1 list: fixes, a Help menu,
-  bulletin-category changes asked for by beta users, and a first draft
-  of the User Manual. No new modems or transports.
+WHAT THIS RELEASE IS
+  The first release out of beta. It adds a User Manual and a Help menu,
+  bulletin-category changes asked for by beta users, and fixes for the
+  bugs found while testing for v1. No new modems or transports.
 
 NEW
   - Help menu: User Manual (opens the PDF that ships with a release, or
@@ -45,11 +43,11 @@ NEW
     your home folder. It used to be deleted.
   - SECURITY.md: supported versions, private reporting through GitHub's
     Security tab, and what QtC can and cannot protect.
-  - A draft User Manual in docs/manual: chapters 1-18 and Appendices
-    A-E (Glossary, Advanced setup, Emerging modems, Where QtC keeps your
-    data, Resources), with screenshots throughout. Chapter 1 is new, for
-    people who have never used a BBS. Still a draft: Appendix F isn't
-    written yet, and it will get more read-throughs.
+  - User Manual: 18 chapters and Appendices A-F, with screenshots
+    throughout, written for people who have never used a BBS as well as
+    those who have. Appendix F has a few BBSes that welcome first-time
+    users, and a first message to send. It comes with QtC as a PDF
+    (Help > User Manual); the latest is on the GitHub wiki.
   - Reply works on bulletins: the button, R and Ctrl+R. It opens a
     personal message to the bulletin's sender, like SR on the BBS, with
     no quote (a bulletin can be long).
@@ -146,13 +144,15 @@ FIXED
   - The bulletin window's "Skip Bulletins This Session" is now "Skip These
     Bulletins": skipped bulletins are not offered again (Reset brings
     them back).
+  - Settings > Bulletins: in a small window the category list covered the
+    text below it. The list now shrinks instead.
   - The F1 shortcut list called Ctrl+Shift+O "Send outbox now". It is
     Send / Receive.
 
 TESTS
   - Upgrade test: 0.15.0 and 0.16.2 config.json + messages.db load with
     every setting, message and contact kept. New harnesses for the items
-    above; run_all 72/72.
+    above, and a replay of a busy BBS; run_all 75/75.
 
 
 ========================================================================

@@ -83,7 +83,7 @@ window opens at an awkward size.
 
 **Start over completely:** close QtC. Then find the folder shown in D.1 and rename the `qtc`
 folder to `qtc-old`. On Linux, also open the folder you unpacked when you installed QtC
-(`QtC-<version>-beta`) and run `./install.sh` from there. It reinstalls everything fresh. QtC
+(`QtC-<version>`) and run `./install.sh` from there. It reinstalls everything fresh. QtC
 then starts like new. If you change your mind, you still have the old folder.
 
 **Uninstalling** is in Chapter 2. On Linux, the uninstaller saves copies of your settings and

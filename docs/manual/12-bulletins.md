@@ -189,6 +189,8 @@ one that wasn't there last time, it puts a notice in **🔔 Notifications**, for
 **New bulletin category on N0CALL: TECH**. The notice says how many bulletins the
 category holds and how to follow it: open **Settings → 📋 Bulletins** and tick it.
 
+![A new-category notice in the Notifications folder](images/12_New_Category_Notice.png)
+
 New categories always arrive **un-ticked**. QtC never adds one for you.
 
 ## Getting a skipped bulletin back

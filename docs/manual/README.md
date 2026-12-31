@@ -1,6 +1,6 @@
 # QtC User Manual
 
-For QtC 1.0. This is a draft: chapters 1–18 and Appendices A–E are written, Appendix F is to come.
+For QtC 1.0.
 
 ## Part 1 — Get on the air
 1. [Welcome to QtC](01-welcome.md)
@@ -21,4 +21,4 @@ For QtC 1.0. This is a draft: chapters 1–18 and Appendices A–E are written, 
 16. [Troubleshooting](16-troubleshooting.md) · 17. [Settings reference](17-settings.md) · 18. [Keyboard shortcuts](18-shortcuts.md)
 
 ## Appendices
-A. [Glossary](appendix-a-glossary.md) · B. [Advanced setup](appendix-b-advanced-setup.md) · C. [Emerging modems](appendix-c-emerging-modems.md) · D. [Where QtC keeps your data](appendix-d-your-data.md) · E. [Resources](appendix-e-resources.md) · F. Example BBS setups (real BBSes, to come)
+A. [Glossary](appendix-a-glossary.md) · B. [Advanced setup](appendix-b-advanced-setup.md) · C. [Emerging modems](appendix-c-emerging-modems.md) · D. [Where QtC keeps your data](appendix-d-your-data.md) · E. [Resources](appendix-e-resources.md) · F. [First time ever using a BBS?](appendix-f-first-time.md)

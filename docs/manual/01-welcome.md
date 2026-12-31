@@ -54,8 +54,8 @@ New users often think something is broken when it isn't:
 
 **1. An amateur radio license**, to transmit.
 
-**2. A BBS you can reach.** Ask your club, check online (see Appendix F) or ask a
-nearby sysop.
+**2. A BBS you can reach.** Ask your club or a nearby sysop, or search online
+(Appendix E). Appendix F has a few that are happy to help first-time users.
 
 **3. A way to connect.** Pick one to start with:
 

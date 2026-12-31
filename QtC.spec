@@ -6,7 +6,7 @@
 # Since 0.16.0 this spec is the same on every branch (main, dev, windows).
 #
 # Output: dist\QtC\QtC.exe  (one-folder build)
-# Zip dist\QtC\ and upload as QtC-X.Y.Z-beta-windows.zip to GitHub Releases.
+# Zip dist\QtC\ and upload as QtC-X.Y.Z-windows.zip to GitHub Releases.
 
 import sys
 import importlib.util

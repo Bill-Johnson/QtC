@@ -62,7 +62,7 @@ before reporting.
 ## Checking a download
 
 Every release has a `.sha256` file next to each download. To check the
-file you downloaded (`<version>` is the release, for example `0.16.2-beta`):
+file you downloaded (`<version>` is the release, for example `1.0.0`):
 
 - **Linux:** `sha256sum -c QtC-<version>.tar.gz.sha256`
 - **Windows (PowerShell):** `Get-FileHash QtC-<version>-windows.zip`,

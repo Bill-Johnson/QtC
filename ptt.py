@@ -1,4 +1,4 @@
-# QtC v1.0.0-dev — ptt.py  (built 2026-12-19)
+# QtC v1.0.0 — ptt.py  (built 2026-12-31)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -136,7 +136,7 @@ LONG_TX_S = 20.0  # default: log a note after a keydown longer than this.
 
 
 class _TxWatchdog:
-    """30 s maximum-TX guard shared by every PTT class. The class sets
+    """Maximum-TX guard (MAX_TX_S) shared by every PTT class. The class sets
     _lock (an RLock), _keyed, _watchdog, watchdog_fired, max_tx_s,
     _on_alert, and has _emit() and rx()."""
 

@@ -1,16 +1,5 @@
 QtC — BBS Client for Amateur Radio
-Development branch "dev" · Linux · Windows 11 · Raspberry Pi
-
-  WARNING: You are on the dev branch. New work for testers and developers
-  lands here first, before a release. It may break, and settings it adds
-  may change. For the stable release use the main branch or the Releases
-  page: https://github.com/Bill-Johnson/QtC/releases
-  There are no downloads for -dev builds — run it from a git clone (see
-  "Get the dev branch" below).
-
-  Right now dev is 1.0.0-dev: what will become v1.0. It is 0.16.2-beta
-  plus the changes below. The full list is at the top of the VERSION
-  file.
+v1.0.0 · Linux · Windows 11 · Raspberry Pi
 
   NOTE: QTC — Q-code for "I have messages for you."
 
@@ -23,7 +12,10 @@ clean three-pane GUI.
 
 Developed by Bill Johnson KC9MTP — Valparaiso, Indiana.
 
-New on dev since 0.16.2 (coming in v1.0)
+New in 1.0
+- User Manual: 18 chapters and six appendices with screenshots, starting
+  from what a BBS is. A PDF comes with QtC (Help -> User Manual), and
+  the latest is on the wiki: https://github.com/Bill-Johnson/QtC/wiki
 - Help menu: User Manual, What's New, Report a Problem, and a refreshed
   About box
 - Bulletins: the first connect to your Home BBS lists its categories,
@@ -69,8 +61,7 @@ New on dev since 0.16.2 (coming in v1.0)
 - Refresh now no longer errors when pressed while a session is hanging
   up; the Sent folder never shows rows as new; the folder pane fits its
   longest label
-- SECURITY.md, and a draft User Manual in docs/manual: 18 chapters with
-  screenshots, starting from what a BBS is (one appendix still to come)
+- SECURITY.md: how to report a security problem privately
 
 Fixed in 0.16.2
 - BBSes with a plain ">" prompt (no "de CALL>") whose Telnet ends lines
@@ -101,74 +92,6 @@ New in 0.16.0
 
 Everything that changed, and when, is in the VERSION file. Upgrading keeps
 all your mail, contacts and settings.
-
-------------------------------------------------------------------------
-
-Get the dev branch (run from a git clone)
-
-You need git, Python 3.10+, PyQt6 and pyserial (and keyring if you want
-the optional password keyring). Nothing is installed system-wide — QtC
-runs from the folder you clone. Note "-b dev" in the clone command:
-without it you get main, the release.
-
-Linux / Raspberry Pi — install what QtC needs (once):
-
-  # Fedora
-  sudo dnf install git python3-pyqt6 python3-pyserial python3-keyring
-  # Ubuntu / Debian / Raspberry Pi OS
-  sudo apt install git python3-pyqt6 python3-pyserial python3-keyring
-
-Clone and run (in a terminal):
-
-  cd ~
-  git clone -b dev https://github.com/Bill-Johnson/QtC.git QtC-dev
-  cd ~/QtC-dev
-  python3 main_window.py
-
-Update to the newest dev code later:
-
-  cd ~/QtC-dev
-  git pull
-  python3 main_window.py
-
-Keep dev testing out of your real mailbox (recommended) — start it with
-its own data folder; your normal QtC data in ~/.local/share/qtc is not
-touched:
-
-  cd ~/QtC-dev
-  XDG_DATA_HOME=~/qtc-dev-data python3 main_window.py
-
-Windows 11:
-1. Install Python 3.12 from python.org — on the first installer screen
-   tick "Add python.exe to PATH".
-2. Install Git for Windows from git-scm.com — the defaults are fine.
-3. Open PowerShell (Start -> type PowerShell). These commands are for
-   PowerShell, not the old Command Prompt:
-
-  cd $HOME
-  git clone -b dev https://github.com/Bill-Johnson/QtC.git QtC-dev
-  cd $HOME\QtC-dev
-  py -m pip install -r requirements.txt
-  py main_window.py
-
-Update later (PowerShell):
-
-  cd $HOME\QtC-dev
-  git pull
-  py main_window.py
-
-Keep dev testing out of your real mailbox (recommended) — in PowerShell
-this gives the dev copy its own data folder for that window only; your
-normal QtC in %APPDATA%\qtc is not touched:
-
-  cd $HOME\QtC-dev
-  $env:APPDATA = "$HOME\qtc-dev-data"
-  py main_window.py
-
-Reporting a problem: open an Issue at
-https://github.com/Bill-Johnson/QtC/issues with your OS, the modem and its
-version, what you did, and the Debug view text (View -> Debug View, or
-F4) around the problem. Please remove passwords before posting.
 
 ------------------------------------------------------------------------
 
@@ -360,8 +283,8 @@ Requirements
   Hamlib rigctld running
 - For packet: Direwolf, UZ7HO SoundModem (Windows) or QtSoundModem
   (Linux / Pi)
-- For the emerging modems: Data2G, Mercury or VardeFM, built from
-  each project's source (see dev_notes.txt)
+- For the emerging modems: Data2G, Mercury or VardeFM, from
+  each project's GitHub page (see dev_notes.txt)
 - USB Soundcard — Signalink, Rigblaster, Digirig
 
 ------------------------------------------------------------------------
@@ -371,15 +294,15 @@ Installation (release builds)
 Raspberry Pi 4 / 5 (Raspberry Pi OS Bookworm)
 
   Use the 64-bit Raspberry Pi OS. On 32-bit Raspberry Pi OS, PyQt6 is
-  only available as the older apt package (6.4), and QtC 0.16.0 has not
+  only available as the older apt package (6.4), and QtC has not
   been tested on it. Not sure which you have? "dpkg --print-architecture"
   prints arm64 on 64-bit and armhf on 32-bit ("uname -m" alone can say
-  aarch64 on either). QtC 0.16.0 has not been tested on a Pi yet —
+  aarch64 on either). QtC has not been tested on a Pi yet —
   reports are welcome.
 
   sudo apt install python3-pyqt6 python3-pyserial python3-keyring
-  tar -xzf QtC-<version>-beta.tar.gz
-  cd QtC-<version>-beta
+  tar -xzf QtC-<version>.tar.gz
+  cd QtC-<version>
   ./install.sh
 
 If ./install.sh reports "Permission denied" (or sudo ./install.sh says
@@ -404,8 +327,8 @@ Pi notes:
 
 Linux (Fedora / Ubuntu / Debian)
 
-  tar -xzf QtC-<version>-beta.tar.gz
-  cd QtC-<version>-beta
+  tar -xzf QtC-<version>.tar.gz
+  cd QtC-<version>
   ./install.sh
 
 If ./install.sh reports "Permission denied" (or sudo ./install.sh says
@@ -436,12 +359,12 @@ QtC ships as a standalone exe — no Python required.
 
 Step 1 — Download
 
-  From the Releases page, download QtC-<version>-beta-windows.zip:
+  From the Releases page, download QtC-<version>-windows.zip:
   https://github.com/Bill-Johnson/QtC/releases
 
 Step 2 — Extract
 
-  Right-click QtC-<version>-beta-windows.zip -> Extract All
+  Right-click QtC-<version>-windows.zip -> Extract All
   Result: a QtC\ folder containing QtC.exe and supporting files.
 
 Step 3 — Run
@@ -624,7 +547,7 @@ Source Files
 
 ------------------------------------------------------------------------
 
-Known Limitations (Beta)
+Known Limitations
 
 - No frequency control yet — set the frequency on your radio by hand
   (CAT is used for PTT only; tuning the radio to each BBS's frequency is
@@ -634,7 +557,7 @@ Known Limitations (Beta)
   yet)
 - CAT PTT: flrig tested on the air on Windows 11 and Linux, rigctld on
   Linux (Xiegu X6100). Other radios — reports welcome
-- Raspberry Pi: 0.16.0 not yet tested on a Pi; use 64-bit Raspberry Pi OS
+- Raspberry Pi: not yet tested on a Pi; use 64-bit Raspberry Pi OS
 - YAPP upload not yet implemented (download only)
 - YAPP over Telnet is unreliable — use an RF modem for file transfer
 - A YAPP file download cannot be stopped once it has started

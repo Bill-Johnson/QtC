@@ -1,0 +1,15 @@
+From: N0TEST
+To: WX
+Type/Status: BF
+Date/Time: 27-Dec 09:46Z
+Bid: 38468_N0TEST
+Title: NWS USA WX Forecast - Dec 27
+
+R:261227/0951Z 4499@N0AAA.#REG.ST.USA.NOAM LinBPQ6.0.26
+R:261227/0946Z 38468@N0TEST.#REG.ST.USA.NA BPQ6.0.24
+
+Made-up forecast text for the test:
+...Heavy snow in the hills, rain near the coast...
+> a quoted line that starts like a prompt
+Valid 12Z Sun Dec 27 2026 - 12Z Tue Dec 29 2026
+73 de Pat N0TEST

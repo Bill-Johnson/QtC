@@ -9,7 +9,7 @@ QtC for Windows is a ready-to-run program. You don't need to install Python or a
 else.
 
 1. On the Releases page, under the newest release, click
-   `QtC-<version>-beta-windows.zip` to download it.
+   `QtC-<version>-windows.zip` to download it.
 2. In **File Explorer**, open **Downloads**, right-click the zip and choose
    **Extract All…**, then **Extract**. You get a `QtC` folder with `QtC.exe` in it.
 
@@ -34,12 +34,12 @@ else.
 
 ## Linux (Fedora, Ubuntu, Debian)
 
-1. Download `QtC-<version>-beta.tar.gz` from the Releases page.
+1. Download `QtC-<version>.tar.gz` from the Releases page.
 2. Open a terminal in the folder you downloaded it to, and run:
 
    ```bash
-   tar -xzf QtC-<version>-beta.tar.gz
-   cd QtC-<version>-beta
+   tar -xzf QtC-<version>.tar.gz
+   cd QtC-<version>
    ./install.sh
    ```
 
@@ -61,8 +61,8 @@ Use the **64-bit** Raspberry Pi OS. To check, run `dpkg --print-architecture`: i
 
 ```bash
 sudo apt install python3-pyqt6 python3-pyserial python3-keyring
-tar -xzf QtC-<version>-beta.tar.gz
-cd QtC-<version>-beta
+tar -xzf QtC-<version>.tar.gz
+cd QtC-<version>
 ./install.sh
 ```
 

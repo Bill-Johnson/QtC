@@ -1,6 +1,6 @@
 QtC dev notes — emerging modems (Mercury, Data2G, VardeFM)
 =====================================================================
-QtC 0.16.0-beta · first on-air results 2026-11-14 · updated 2026-12-07
+First on-air results 2026-11-14 (QtC 0.16.0) · updated 2026-12-07
 
 These notes are for testers and developers who want to try QtC with the
 new open-source HF/VHF modems. They record what we set up, what we

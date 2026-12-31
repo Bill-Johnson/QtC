@@ -114,7 +114,7 @@ Both folders are ignored by git.
 
 **Be at:** `C:\Build\QtC\`
 ```
-Compress-Archive -Path dist\QtC -DestinationPath dist\QtC-X.Y.Z-beta-windows.zip -Force
+Compress-Archive -Path dist\QtC -DestinationPath dist\QtC-X.Y.Z-windows.zip -Force
 ```
 
 Use the version being built in place of `X.Y.Z`. The zip lands next to the
@@ -151,7 +151,7 @@ Verify:
 - [ ] Config persists in `%APPDATA%\qtc\config.json` after close and reopen
 - [ ] SmartScreen popup — click "More info" → "Run anyway"
 
-Upload `C:\Build\QtC\dist\QtC-X.Y.Z-beta-windows.zip` to the existing GitHub
+Upload `C:\Build\QtC\dist\QtC-X.Y.Z-windows.zip` to the existing GitHub
 Release as its second asset. Do not create a separate release.
 
 ---

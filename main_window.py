@@ -1,4 +1,4 @@
-# QtC v1.0.0-dev — main_window.py  (built 2026-12-27)
+# QtC v1.0.0 — main_window.py  (built 2026-12-31)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -13,8 +13,8 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-APP_VERSION = "1.0.0-dev"  # keep in sync with header comment
-BUILD_DATE  = "2026-12-27"  # keep in sync with the header's "(built …)" date
+APP_VERSION = "1.0.0"  # keep in sync with header comment
+BUILD_DATE  = "2026-12-31"  # keep in sync with the header's "(built …)" date
 """
 QtC — Main Window (PyQt6)
 v0.2 — Quick-connect bar, auto-download, terminal swap button
@@ -709,7 +709,7 @@ class SessionWorker(QThread):
             ptt = make_ptt(self.config.get("ptt", {}))
             if ptt is not None:
                 ptt._log = lambda d, txt: self.sig_log.emit(f"[{d}] {txt.strip()}")
-                # Stuck key / 30 s watchdog (every PTT kind since
+                # Stuck key / 35 s watchdog (every PTT kind since
                 # 2026-12-19) — fired from a worker thread, so it goes
                 # out through a signal, never a QMessageBox here.
                 ptt._on_alert = lambda m: self.sig_error.emit(m)
@@ -3521,7 +3521,7 @@ class SettingsDialog(_RememberSize, QDialog):
             "flrig listens on port <b>12345</b>. For VARA FM, use VARA FM's "
             "own PTT setting instead.<br>"
             "QtC releases PTT by itself if it is ever keyed for more than "
-            "30 seconds.<br><br>"
+            "35 seconds.<br><br>"
             "Test PTT keys the radio for 1 second without connecting to a station.</i>"),
         "rigctld": (
             "<i>For radios keyed over <b>CAT</b>, through Hamlib's "
@@ -3531,7 +3531,7 @@ class SettingsDialog(_RememberSize, QDialog):
             "It listens on port <b>4532</b>. For VARA FM, use VARA FM's own "
             "PTT setting instead.<br>"
             "QtC releases PTT by itself if it is ever keyed for more than "
-            "30 seconds.<br><br>"
+            "35 seconds.<br><br>"
             "Test PTT keys the radio for 1 second without connecting to a station.</i>"),
     }
 
@@ -3754,7 +3754,9 @@ class SettingsDialog(_RememberSize, QDialog):
         # The checkable category list IS the subscription UI.
         self.lst_bull_cats = QListWidget()
         self.lst_bull_cats.setFont(QFont("Courier New", 10))
-        self.lst_bull_cats.setMinimumHeight(160)   # 200 until the Be kind box (12-17)
+        # Low enough that the tab still fits at the dialog's minimum
+        # height; at 160 it covered the text below (it scrolls).
+        self.lst_bull_cats.setMinimumHeight(80)
         # Render: merge cached categories with existing subscriptions
         # (the latter so migration from the old free-text UI doesn't
         # lose the user's picks before LC has ever run).

@@ -1,4 +1,4 @@
-# QtC v1.0.0-dev — make_splash.py  (built 2026-12-09)
+# QtC v1.0.0 — make_splash.py  (built 2026-12-31)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -51,7 +51,7 @@ FOOT      = (40, 80, 40, 255)
 
 
 def app_version() -> str:
-    """Read APP_VERSION = "X.Y.Z-beta" from main_window.py."""
+    """Read APP_VERSION = "X.Y.Z" from main_window.py."""
     try:
         with open(os.path.join(HERE, "main_window.py"), encoding="utf-8") as f:
             for line in f:
@@ -60,7 +60,7 @@ def app_version() -> str:
                     return m.group(1)
     except OSError:
         pass
-    return "?-beta"
+    return "?"
 
 
 def font(*names, size=12):

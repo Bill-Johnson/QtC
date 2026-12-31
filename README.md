@@ -1,14 +1,5 @@
 # QtC — BBS Client for Amateur Radio  
-**Development branch `dev`** · Linux · Windows 11 · Raspberry Pi
-
-> ⚠️ **You are on the `dev` branch.** New work for testers and developers lands here
-> first, **before a release**. It may break, and settings it adds may change.
-> For the stable release, use the [`main` branch](https://github.com/Bill-Johnson/QtC/tree/main)
-> or the [Releases page](https://github.com/Bill-Johnson/QtC/releases).
-> There are no downloads for `-dev` builds — **run it from a git clone** ([below](#get-the-dev-branch-run-from-a-git-clone)).
->
-> **Right now `dev` is 1.0.0-dev: what will become v1.0.** It is 0.16.2-beta plus the
-> changes below. The full list is at the top of [VERSION](VERSION).
+**v1.0.0** · Linux · Windows 11 · Raspberry Pi
 
 > *QTC — Q-code for "I have messages for you."*
 
@@ -20,8 +11,9 @@ bulletin subscriptions, compose, send, address book, and a clean three-pane GUI.
 
 Developed by **Bill Johnson KC9MTP** — Valparaiso, Indiana.
 
-### New on dev since 0.16.2 (coming in v1.0)
+### New in 1.0
 
+- **User Manual:** 18 chapters and six appendices with screenshots, starting from what a BBS is. A PDF comes with QtC (**Help → User Manual**), and the latest is on the [wiki](https://github.com/Bill-Johnson/QtC/wiki)
 - **Help menu:** User Manual, What's New, Report a Problem, and a refreshed About box
 - **Bulletins:** the first connect to your Home BBS lists its categories, even with "Check for new bulletins on connect" off (nothing downloads). The list is re-checked every 10 days instead of 30. Bulletins come only from the Home BBS; with no Home BBS set there are none. **Reset bulletin check state** now works when the BBS entry has an SSID (the usual case), and **Mark All Read** in a bulletin folder marks the bulletins, not your Inbox
 - **Status bar** shows link speed and S/N during VARA HF / FM and Data2G sessions (it never worked before)
@@ -39,7 +31,7 @@ Developed by **Bill Johnson KC9MTP** — Valparaiso, Indiana.
 - **Tab** onto the message list highlights the top message, so you can see where you are
 - **Terminal view** shows the BBS's opening lines on radio connects made from Mail view
 - Refresh now no longer errors when pressed while a session is hanging up; the Sent folder never shows rows as new; the folder pane fits its longest label
-- **SECURITY.md**, and a draft **User Manual** in [docs/manual](docs/manual/README.md): 18 chapters with screenshots, starting from what a BBS is (one appendix still to come)
+- **SECURITY.md:** how to report a security problem privately
 
 ### Fixed in 0.16.2
 
@@ -64,91 +56,6 @@ Everything that changed, and when, is in **[VERSION](VERSION)**. Upgrading keeps
 
 ---
 
-## Get the dev branch (run from a git clone)
-
-You need **git**, **Python 3.10+**, **PyQt6** and **pyserial** (and **keyring** if you want the optional password keyring). Nothing is
-installed system-wide — QtC runs from the folder you clone.
-
-> **Note `-b dev`** in the clone command. Without it you get `main`, the release.
-
-### Linux / Raspberry Pi
-
-Install what QtC needs (once):
-
-```bash
-# Fedora
-sudo dnf install git python3-pyqt6 python3-pyserial python3-keyring
-
-# Ubuntu / Debian / Raspberry Pi OS
-sudo apt install git python3-pyqt6 python3-pyserial python3-keyring
-```
-
-Clone and run (in a terminal):
-
-```bash
-cd ~
-git clone -b dev https://github.com/Bill-Johnson/QtC.git QtC-dev
-cd ~/QtC-dev
-python3 main_window.py
-```
-
-**Update** to the newest dev code later:
-
-```bash
-cd ~/QtC-dev
-git pull
-python3 main_window.py
-```
-
-**Keep dev testing out of your real mailbox (recommended).** Start it with its
-own data folder; your normal QtC settings and mail in `~/.local/share/qtc` are
-not touched:
-
-```bash
-cd ~/QtC-dev
-XDG_DATA_HOME=~/qtc-dev-data python3 main_window.py
-```
-
-### Windows 11
-
-1. Install **Python 3.12** from [python.org](https://www.python.org/downloads/) —
-   on the first installer screen tick **"Add python.exe to PATH"**.
-2. Install **Git for Windows** from [git-scm.com](https://git-scm.com/download/win) — the defaults are fine.
-3. Open **PowerShell** (Start → type *PowerShell*). These commands are for
-   PowerShell, not the old Command Prompt.
-
-```powershell
-cd $HOME
-git clone -b dev https://github.com/Bill-Johnson/QtC.git QtC-dev
-cd $HOME\QtC-dev
-py -m pip install -r requirements.txt
-py main_window.py
-```
-
-**Update** to the newest dev code later (PowerShell):
-
-```powershell
-cd $HOME\QtC-dev
-git pull
-py main_window.py
-```
-
-**Keep dev testing out of your real mailbox (recommended).** In PowerShell, this
-gives the dev copy its own data folder for that window only; your normal QtC in
-`%APPDATA%\qtc` is not touched:
-
-```powershell
-cd $HOME\QtC-dev
-$env:APPDATA = "$HOME\qtc-dev-data"
-py main_window.py
-```
-
-**Reporting a problem:** open an [Issue](https://github.com/Bill-Johnson/QtC/issues)
-with your OS, the modem and its version, what you did, and the Debug view text
-(**View → Debug View**, or F4) around the problem. Please remove passwords before posting.
-
----
-
 ## Screenshots
 
 *Screenshots use made-up mail and callsigns.*
@@ -157,9 +64,9 @@ with your OS, the modem and its version, what you did, and the Debug view text
 
 *Three-pane inbox — folder tree (Inbox, Drafts, Outbox, Sent, Notifications, Bulletins), message list and preview; the toolbar carries the BBS, Mode, Abort and the View dropdown*
 
-![Bulletin folders](screenshots/2_Bulletins_v0.16.png)
+![Bulletin folders](screenshots/2_Bulletins_v1.0.png)
 
-*Bulletins — one folder per category you subscribe to; the header shows the category and its distribution (SITREP@USA)*
+*Bulletins — one folder per category you subscribe to; the header shows the category and its distribution (WX@USA)*
 
 ![Drafts](screenshots/3_Drafts_v0.16.png)
 
@@ -181,11 +88,11 @@ with your OS, the modem and its version, what you did, and the Debug view text
 
 *BBS List → Edit — each entry has its own modem Host / Command port and its own page limit (OP)*
 
-![Bulletin subscriptions](screenshots/8_Bulletin_Subs_v0.16.png)
+![Bulletin subscriptions](screenshots/8_Bulletin_Subs_v1.0.png)
 
 *Settings → Bulletins — the category list from your Home BBS with counts; tick the ones you want, or Refresh now*
 
-![CAT PTT](screenshots/9_PTT_CAT_v0.16.png)
+![CAT PTT](screenshots/9_PTT_CAT_v1.0.png)
 
 *Settings → PTT — CAT via flrig (or Hamlib rigctld), beside None and COM port RTS / DTR*
 
@@ -296,7 +203,7 @@ with your OS, the modem and its version, what you did, and the Debug view text
 - keyring (optional — only for Settings → App "Store Telnet passwords in the system keyring"; the installers add it)
 - For VARA: the VARA HF and/or VARA FM modem (registered or trial) — *run natively on Windows; run under Wine or CrossOver on Linux / Pi* — and a VOX, serial (RTS/DTR) or CAT PTT interface. CAT PTT needs **flrig** or Hamlib **rigctld** running
 - For packet: Direwolf, UZ7HO SoundModem (Windows) or QtSoundModem (Linux / Pi)
-- For the emerging modems: Data2G, Mercury or VardeFM, built from each project's source (see [dev_notes.txt](dev_notes.txt))
+- For the emerging modems: Data2G, Mercury or VardeFM, from each project's GitHub page (see [dev_notes.txt](dev_notes.txt))
 - USB Soundcard — Signalink, Rigblaster, Digirig
 
 ---
@@ -306,15 +213,15 @@ with your OS, the modem and its version, what you did, and the Debug view text
 ### Raspberry Pi 4 / 5 (Raspberry Pi OS Bookworm)
 
 > **Use the 64-bit Raspberry Pi OS.** On 32-bit Raspberry Pi OS, PyQt6 is only available as
-> the older apt package (6.4), and QtC 0.16.0 has not been tested on it. Not sure which you
+> the older apt package (6.4), and QtC has not been tested on it. Not sure which you
 > have? `dpkg --print-architecture` prints `arm64` on 64-bit and `armhf` on 32-bit
-> (`uname -m` alone can say `aarch64` on either). QtC 0.16.0 has not been tested on a Pi yet —
+> (`uname -m` alone can say `aarch64` on either). QtC has not been tested on a Pi yet —
 > reports are welcome.
 
 ```bash
 sudo apt install python3-pyqt6 python3-pyserial python3-keyring
-tar -xzf QtC-<version>-beta.tar.gz
-cd QtC-<version>-beta
+tar -xzf QtC-<version>.tar.gz
+cd QtC-<version>
 ./install.sh
 ```
 
@@ -338,8 +245,8 @@ Once installed, launch QtC from your applications menu or type `qtc` in a termin
 ### Linux (Fedora / Ubuntu / Debian)
 
 ```bash
-tar -xzf QtC-<version>-beta.tar.gz
-cd QtC-<version>-beta
+tar -xzf QtC-<version>.tar.gz
+cd QtC-<version>
 ./install.sh
 ```
 
@@ -376,11 +283,11 @@ QtC ships as a standalone exe — **no Python required**.
 #### Step 1 — Download
 
 From the [Releases page](https://github.com/Bill-Johnson/QtC/releases), download
-`QtC-<version>-beta-windows.zip`.
+`QtC-<version>-windows.zip`.
 
 #### Step 2 — Extract
 
-Right-click `QtC-<version>-beta-windows.zip` → **Extract All**.
+Right-click `QtC-<version>-windows.zip` → **Extract All**.
 Result: a `QtC\` folder containing `QtC.exe` and supporting files.
 
 #### Step 3 — Run
@@ -515,12 +422,12 @@ sqlite3 ~/.local/share/qtc/data/messages.db "DELETE FROM bulletin_tombstones; DE
 
 ---
 
-## Known Limitations (Beta)
+## Known Limitations
 
 - No frequency control yet — set the frequency on your radio by hand (CAT is used for **PTT** only; tuning the radio to each BBS's frequency is planned)
 - **Emerging modems:** Data2G and Mercury have passed full mail sessions on HF, and VardeFM on FM. **Modem73** is not supported (it has no connected mode yet)
 - **CAT PTT:** flrig tested on the air on Windows 11 and Linux, rigctld on Linux (Xiegu X6100). Other radios — reports welcome
-- **Raspberry Pi:** 0.16.0 not yet tested on a Pi; use 64-bit Raspberry Pi OS
+- **Raspberry Pi:** not yet tested on a Pi; use 64-bit Raspberry Pi OS
 - YAPP **upload** not yet implemented (download only)
 - YAPP over **Telnet** is unreliable — use an RF modem for file transfer
 - A YAPP file download cannot be stopped once it has started

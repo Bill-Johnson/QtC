@@ -1,0 +1,49 @@
+33536  29-Dec BF     249 WX     @REG    N0BBS  NWS digest Dec 29 6:02PM: 1 in force
+33535  29-Dec B$    2743 WX     @RN7BBS N0BBS  NWS digest Dec 29 6:02PM: 16 in force
+33534  29-Dec B$    5085 WX     @RN6BBS N0BBS  NWS digest Dec 29 6:02PM: 33 in force
+33533  29-Dec B$     382 WX     @RN3BBS N0BBS  NWS digest Dec 29 6:02PM: 3 in force
+33532  29-Dec BF     667 WX     @RN2BBS N0BBS  NWS digest Dec 29 6:02PM: 9 in force
+33531  29-Dec BF    1367 WX     @RN1BBS N0BBS  NWS digest Dec 29 6:02PM: 17 in force
+33526  29-Dec BF     401 WX     @ST     N0CALL PA WX DIGEST
+33520  29-Dec BF     393 WX     @ST     N0CALL PA WX DIGEST
+33517  29-Dec BF     374 WX     @ST     N0CALL PA WX DIGEST
+33510  29-Dec BF     557 WX     @REG    N0BBS  NWS digest Dec 29 6:05AM: 6 in force
+33509  29-Dec BF    2447 WX     @RN7BBS N0BBS  NWS digest Dec 29 6:05AM: 14 in force
+33508  29-Dec BF    4931 WX     @RN6BBS N0BBS  NWS digest Dec 29 6:05AM: 28 in force
+33507  29-Dec BF     976 WX     @RN3BBS N0BBS  NWS digest Dec 29 6:05AM: 13 in force
+33506  29-Dec BF    1169 WX     @RN2BBS N0BBS  NWS digest Dec 29 6:05AM: 15 in force
+33505  29-Dec BF    2459 WX     @RN1BBS N0BBS  NWS digest Dec 29 6:05AM: 23 in force
+33504  29-Dec BF    4539 WX     @USA    N0TEST NWS USA WX Forecast - Dec 29
+33487  28-Dec BF    1015 WX     @REG    N0BBS  NWS digest Dec 28 6:07PM: 10 in force
+33486  28-Dec BF    1936 WX     @RN7BBS N0BBS  NWS digest Dec 28 6:07PM: 11 in force
+33485  28-Dec BF    4595 WX     @RN6BBS N0BBS  NWS digest Dec 28 6:07PM: 26 in force
+33484  28-Dec BF    1655 WX     @RN3BBS N0BBS  NWS digest Dec 28 6:07PM: 17 in force
+33483  28-Dec BF    1948 WX     @RN2BBS N0BBS  NWS digest Dec 28 6:07PM: 22 in force
+33482  28-Dec BF    3365 WX     @RN1BBS N0BBS  NWS digest Dec 28 6:07PM: 27 in force
+33480  28-Dec BF    1599 WX     @ST     N0CALL PA WX DIGEST
+33470  28-Dec BF    1652 WX     @ST     N0CALL PA WX DIGEST
+33467  28-Dec BF    1809 WX     @ECBBS  N0AA   Special Tropical Weather Outlook
+33465  28-Dec BF    1662 WX     @ST     N0CALL PA WX DIGEST
+33459  28-Dec BF    1604 WX     @ST     N0CALL PA WX DIGEST
+33457  28-Dec BF     648 WX     @REG    N0BBS  NWS digest Dec 28 6:05AM: 4 in force
+33456  28-Dec BF     607 WX     @RN7BBS N0BBS  NWS digest Dec 28 6:05AM: 4 in force
+33455  28-Dec BF    3165 WX     @RN6BBS N0BBS  NWS digest Dec 28 6:05AM: 18 in force
+33454  28-Dec BF    1729 WX     @RN3BBS N0BBS  NWS digest Dec 28 6:05AM: 10 in force
+33453  28-Dec BF    2525 WX     @RN2BBS N0BBS  NWS digest Dec 28 6:05AM: 20 in force
+33452  28-Dec BF    3473 WX     @RN1BBS N0BBS  NWS digest Dec 28 6:05AM: 27 in force
+33449  28-Dec BF    4255 WX     @USA    N0TEST NWS USA WX Forecast - Dec 28
+33432  27-Dec BF     648 WX     @REG    N0BBS  NWS digest Dec 27 6:01PM: 4 in force
+33431  27-Dec BF     737 WX     @RN7BBS N0BBS  NWS digest Dec 27 6:01PM: 4 in force
+33430  27-Dec BF    2562 WX     @RN6BBS N0BBS  NWS digest Dec 27 6:01PM: 15 in force
+33429  27-Dec BF    1496 WX     @RN3BBS N0BBS  NWS digest Dec 27 6:01PM: 7 in force
+33428  27-Dec BF    2339 WX     @RN2BBS N0BBS  NWS digest Dec 27 6:01PM: 20 in force
+33427  27-Dec BF    3239 WX     @RN1BBS N0BBS  NWS digest Dec 27 6:01PM: 23 in force
+33410  27-Dec BF    1206 WX     @ST     N0CALL PA WX DIGEST
+33393  27-Dec BF    1212 WX     @ST     N0CALL PA WX DIGEST
+33389  27-Dec BF     743 WX     @REG    N0BBS  NWS digest Dec 27 6:04AM: 4 in force
+33388  27-Dec BF     902 WX     @RN7BBS N0BBS  NWS digest Dec 27 6:04AM: 6 in force
+33387  27-Dec BF    1126 WX     @RN6BBS N0BBS  NWS digest Dec 27 6:04AM: 5 in force
+33386  27-Dec BF    1897 WX     @RN3BBS N0BBS  NWS digest Dec 27 6:04AM: 7 in force
+33385  27-Dec BF    2460 WX     @RN2BBS N0BBS  NWS digest Dec 27 6:04AM: 21 in force
+33384  27-Dec BF    3879 WX     @RN1BBS N0BBS  NWS digest Dec 27 6:04AM: 24 in force
+33383  27-Dec BF    4666 WX     @USA    N0TEST NWS USA WX Forecast - Dec 27
