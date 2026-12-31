@@ -1,4 +1,4 @@
-# QtC v1.0.0 — main_window.py  (built 2026-12-31)
+# QtC v1.1.0-dev — main_window.py  (built 2026-12-31)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -13,7 +13,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-APP_VERSION = "1.0.0"  # keep in sync with header comment
+APP_VERSION = "1.1.0-dev"  # keep in sync with header comment
 BUILD_DATE  = "2026-12-31"  # keep in sync with the header's "(built …)" date
 """
 QtC — Main Window (PyQt6)

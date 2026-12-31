@@ -1,5 +1,14 @@
 # QtC — BBS Client for Amateur Radio  
-**v1.0.0** · Linux · Windows 11 · Raspberry Pi
+**Development branch `dev`** · Linux · Windows 11 · Raspberry Pi
+
+> ⚠️ **You are on the `dev` branch.** New work for testers and developers lands here
+> first, **before a release**. It may break, and settings it adds may change.
+> For the stable release, use the [`main` branch](https://github.com/Bill-Johnson/QtC/tree/main)
+> or the [Releases page](https://github.com/Bill-Johnson/QtC/releases).
+> There are no downloads for `-dev` builds — **run it from a git clone** ([below](#get-the-dev-branch-run-from-a-git-clone)).
+>
+> **Right now `dev` is 1.1.0-dev: work toward the next release, 1.1.** It is 1.0.0 plus
+> the changes below. The full list is at the top of [VERSION](VERSION).
 
 > *QTC — Q-code for "I have messages for you."*
 
@@ -10,6 +19,11 @@ open-source modems **Data2G**, **Mercury** and **VardeFM**. It handles mail down
 bulletin subscriptions, compose, send, address book, and a clean three-pane GUI.
 
 Developed by **Bill Johnson KC9MTP** — Valparaiso, Indiana.
+
+### New on dev since 1.0
+
+- **[CONTRIBUTING.md](CONTRIBUTING.md):** how to report bugs, test, and send a pull request
+- The splash screen and icon generator draws full-size lettering on computers without the usual Linux or Windows fonts, such as a Mac
 
 ### New in 1.0
 
@@ -53,6 +67,91 @@ Developed by **Bill Johnson KC9MTP** — Valparaiso, Indiana.
 - Remembered window sizes, one copy of QtC at a time, and a round of security fixes
 
 Everything that changed, and when, is in **[VERSION](VERSION)**. Upgrading keeps all your mail, contacts and settings.
+
+---
+
+## Get the dev branch (run from a git clone)
+
+You need **git**, **Python 3.10+**, **PyQt6** and **pyserial** (and **keyring** if you want the optional password keyring). Nothing is
+installed system-wide — QtC runs from the folder you clone.
+
+> **Note `-b dev`** in the clone command. Without it you get `main`, the release.
+
+### Linux / Raspberry Pi
+
+Install what QtC needs (once):
+
+```bash
+# Fedora
+sudo dnf install git python3-pyqt6 python3-pyserial python3-keyring
+
+# Ubuntu / Debian / Raspberry Pi OS
+sudo apt install git python3-pyqt6 python3-pyserial python3-keyring
+```
+
+Clone and run (in a terminal):
+
+```bash
+cd ~
+git clone -b dev https://github.com/Bill-Johnson/QtC.git QtC-dev
+cd ~/QtC-dev
+python3 main_window.py
+```
+
+**Update** to the newest dev code later:
+
+```bash
+cd ~/QtC-dev
+git pull
+python3 main_window.py
+```
+
+**Keep dev testing out of your real mailbox (recommended).** Start it with its
+own data folder; your normal QtC settings and mail in `~/.local/share/qtc` are
+not touched:
+
+```bash
+cd ~/QtC-dev
+XDG_DATA_HOME=~/qtc-dev-data python3 main_window.py
+```
+
+### Windows 11
+
+1. Install **Python 3.12** from [python.org](https://www.python.org/downloads/) —
+   on the first installer screen tick **"Add python.exe to PATH"**.
+2. Install **Git for Windows** from [git-scm.com](https://git-scm.com/download/win) — the defaults are fine.
+3. Open **PowerShell** (Start → type *PowerShell*). These commands are for
+   PowerShell, not the old Command Prompt.
+
+```powershell
+cd $HOME
+git clone -b dev https://github.com/Bill-Johnson/QtC.git QtC-dev
+cd $HOME\QtC-dev
+py -m pip install -r requirements.txt
+py main_window.py
+```
+
+**Update** to the newest dev code later (PowerShell):
+
+```powershell
+cd $HOME\QtC-dev
+git pull
+py main_window.py
+```
+
+**Keep dev testing out of your real mailbox (recommended).** In PowerShell, this
+gives the dev copy its own data folder for that window only; your normal QtC in
+`%APPDATA%\qtc` is not touched:
+
+```powershell
+cd $HOME\QtC-dev
+$env:APPDATA = "$HOME\qtc-dev-data"
+py main_window.py
+```
+
+**Reporting a problem:** open an [Issue](https://github.com/Bill-Johnson/QtC/issues)
+with your OS, the modem and its version, what you did, and the Debug view text
+(**View → Debug View**, or F4) around the problem. Please remove passwords before posting.
 
 ---
 

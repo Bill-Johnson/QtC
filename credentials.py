@@ -1,4 +1,4 @@
-# QtC v1.0.0 — credentials.py  (built 2026-12-31)
+# QtC v1.1.0-dev — credentials.py  (built 2026-12-31)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify

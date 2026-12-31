@@ -7,6 +7,25 @@ only place that records what changed and when.
 
 
 ========================================================================
+1.1.0-dev  (2026-12-31)  — development branch, not a release
+========================================================================
+
+WHAT THIS IS
+  The public dev branch on its way to 1.1. Run it from a git clone (see
+  README.md); there are no release downloads for -dev builds. It is
+  1.0.0 plus the changes below.
+
+FIXED
+  - make_splash.py: the "QtC" lettering in the splash and icon is full
+    size on computers without the usual Linux or Windows fonts, such as
+    a Mac. It came out tiny there. Found through pull request #11.
+
+DOCUMENTATION
+  - CONTRIBUTING.md and a pull request checklist: how to report bugs,
+    test, and send changes.
+
+
+========================================================================
 1.0.0  (2026-12-31)
 ========================================================================
 

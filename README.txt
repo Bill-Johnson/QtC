@@ -1,5 +1,16 @@
 QtC — BBS Client for Amateur Radio
-v1.0.0 · Linux · Windows 11 · Raspberry Pi
+Development branch "dev" · Linux · Windows 11 · Raspberry Pi
+
+  WARNING: You are on the dev branch. New work for testers and developers
+  lands here first, before a release. It may break, and settings it adds
+  may change. For the stable release use the main branch or the Releases
+  page: https://github.com/Bill-Johnson/QtC/releases
+  There are no downloads for -dev builds — run it from a git clone (see
+  "Get the dev branch" below).
+
+  Right now dev is 1.1.0-dev: work toward the next release, 1.1. It is
+  1.0.0 plus the changes below. The full list is at the top of the
+  VERSION file.
 
   NOTE: QTC — Q-code for "I have messages for you."
 
@@ -11,6 +22,11 @@ mail download, bulletin subscriptions, compose, send, address book, and a
 clean three-pane GUI.
 
 Developed by Bill Johnson KC9MTP — Valparaiso, Indiana.
+
+New on dev since 1.0
+- CONTRIBUTING.md: how to report bugs, test, and send a pull request
+- The splash screen and icon generator draws full-size lettering on
+  computers without the usual Linux or Windows fonts, such as a Mac
 
 New in 1.0
 - User Manual: 18 chapters and six appendices with screenshots, starting
@@ -92,6 +108,74 @@ New in 0.16.0
 
 Everything that changed, and when, is in the VERSION file. Upgrading keeps
 all your mail, contacts and settings.
+
+------------------------------------------------------------------------
+
+Get the dev branch (run from a git clone)
+
+You need git, Python 3.10+, PyQt6 and pyserial (and keyring if you want
+the optional password keyring). Nothing is installed system-wide — QtC
+runs from the folder you clone. Note "-b dev" in the clone command:
+without it you get main, the release.
+
+Linux / Raspberry Pi — install what QtC needs (once):
+
+  # Fedora
+  sudo dnf install git python3-pyqt6 python3-pyserial python3-keyring
+  # Ubuntu / Debian / Raspberry Pi OS
+  sudo apt install git python3-pyqt6 python3-pyserial python3-keyring
+
+Clone and run (in a terminal):
+
+  cd ~
+  git clone -b dev https://github.com/Bill-Johnson/QtC.git QtC-dev
+  cd ~/QtC-dev
+  python3 main_window.py
+
+Update to the newest dev code later:
+
+  cd ~/QtC-dev
+  git pull
+  python3 main_window.py
+
+Keep dev testing out of your real mailbox (recommended) — start it with
+its own data folder; your normal QtC data in ~/.local/share/qtc is not
+touched:
+
+  cd ~/QtC-dev
+  XDG_DATA_HOME=~/qtc-dev-data python3 main_window.py
+
+Windows 11:
+1. Install Python 3.12 from python.org — on the first installer screen
+   tick "Add python.exe to PATH".
+2. Install Git for Windows from git-scm.com — the defaults are fine.
+3. Open PowerShell (Start -> type PowerShell). These commands are for
+   PowerShell, not the old Command Prompt:
+
+  cd $HOME
+  git clone -b dev https://github.com/Bill-Johnson/QtC.git QtC-dev
+  cd $HOME\QtC-dev
+  py -m pip install -r requirements.txt
+  py main_window.py
+
+Update later (PowerShell):
+
+  cd $HOME\QtC-dev
+  git pull
+  py main_window.py
+
+Keep dev testing out of your real mailbox (recommended) — in PowerShell
+this gives the dev copy its own data folder for that window only; your
+normal QtC in %APPDATA%\qtc is not touched:
+
+  cd $HOME\QtC-dev
+  $env:APPDATA = "$HOME\qtc-dev-data"
+  py main_window.py
+
+Reporting a problem: open an Issue at
+https://github.com/Bill-Johnson/QtC/issues with your OS, the modem and its
+version, what you did, and the Debug view text (View -> Debug View, or
+F4) around the problem. Please remove passwords before posting.
 
 ------------------------------------------------------------------------
 
