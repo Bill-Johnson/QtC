@@ -64,15 +64,26 @@ def app_version() -> str:
 
 
 def font(*names, size=12):
-    """Try a list of font filenames; fall back to Pillow's default font."""
+    """Try a list of font filenames; fall back to Pillow's default font.
+
+    Linux names come first, then Windows, then macOS ("Arial Bold.ttf",
+    "Menlo.ttc"; Pillow searches the system font folders by file name).
+    """
     for name in (*names,
                  "DejaVuSans-Bold.ttf", "DejaVuSans.ttf",
-                 "arialbd.ttf", "arial.ttf"):
+                 "arialbd.ttf", "arial.ttf",
+                 "Arial Bold.ttf", "Arial.ttf"):
         try:
             return ImageFont.truetype(name, size)
         except (OSError, IOError):
             continue
-    return ImageFont.load_default()
+    # Ask for the size: plain load_default() is a fixed ~10 px, which made
+    # "QtC" tiny in the first macOS icon (PR #11).
+    try:
+        return ImageFont.load_default(size)
+    except TypeError:       # Pillow before 10.1 has no size option
+        print("make_splash: no usable font found; the text will be tiny")
+        return ImageFont.load_default()
 
 
 def make_icon(size: int) -> Image.Image:
@@ -133,11 +144,11 @@ def main():
                 font("DejaVuSans-Bold.ttf", size=16), TITLE)
     centre_text(d, 298, f"v{app_version()}",
                 font("DejaVuSansMono-Bold.ttf", "DejaVuSansMono.ttf",
-                     "courbd.ttf", size=14), SUB)
+                     "courbd.ttf", "Menlo.ttc", size=14), SUB)
     centre_text(d, 330, "Loading...",
-                font("DejaVuSansMono.ttf", size=12), SUB)
+                font("DejaVuSansMono.ttf", "Menlo.ttc", size=12), SUB)
     centre_text(d, 365, "73 de KC9MTP - Bill Johnson - Valparaiso, IN",
-                font("DejaVuSansMono.ttf", size=11), FOOT)
+                font("DejaVuSansMono.ttf", "Menlo.ttc", size=11), FOOT)
 
     img.save(OUT)
     print(f"Wrote {OUT} ({W}x{H})")
