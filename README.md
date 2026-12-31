@@ -263,7 +263,7 @@ with your OS, the modem and its version, what you did, and the Debug view text
 - Pull files from the BBS files area using the WA7MBL YAPP protocol over any RF modem: VARA HF / FM, AX.25 packet, Data2G, Mercury and VardeFM
 - Stall-watchdog tuned for weak HF — no premature aborts at 61 bps
 - A file download cannot be stopped once it starts — the BBS has already committed the whole file to the link — so over RF QtC asks before the radio keys
-- Files saved to `~/.local/share/qtc/downloads/` (Linux) or `%APPDATA%\qtc\downloads\` (Windows) by default
+- Files saved to `~/.local/share/qtc/downloads/` (Linux / macOS) or `%APPDATA%\qtc\downloads\` (Windows) by default
 
 ### Address Book
 - HA-aware contact list — callsign, name, city/state, Home BBS
@@ -289,8 +289,8 @@ with your OS, the modem and its version, what you did, and the Debug view text
 - Splash screen during launch
 
 ### Cross-platform
-- Linux, Windows 11, Raspberry Pi OS (see the Pi notes below)
-- Windows ships as a standalone `.exe` — no Python required
+- Linux, Windows 11, macOS, Raspberry Pi OS (see the Pi notes below)
+- Windows ships as a standalone `.exe`, macOS as a standalone `.app` — no Python required for either
 
 ---
 
@@ -410,6 +410,44 @@ Linux/Mac `.tar.gz` release. Requires Python 3.10+, PyQt6, and pyserial.
 
 ---
 
+### macOS
+
+QtC ships as a standalone app — **no Python required**. Built for **Apple Silicon
+(arm64)** only; Intel Macs should run from source (below).
+
+#### Step 1 — Download
+
+From the [Releases page](https://github.com/Bill-Johnson/QtC/releases), download
+`QtC-<version>-macos.zip`.
+
+#### Step 2 — Extract
+
+Double-click `QtC-<version>-macos.zip` in Finder.
+Result: `QtC.app`.
+
+#### Step 3 — Run
+
+**Right-click `QtC.app` → Open** the first time (not a double-click) — QtC isn't
+notarized with an Apple Developer ID, so Gatekeeper calls it "from an unidentified
+developer" and a plain double-click refuses to open it. Choose **Open** in the dialog
+that follows. After this first launch, double-clicking works normally.
+
+**macOS notes:**
+- VARA, Direwolf or SoundModem must be running before you click Connect in QtC
+- PTT serial ports show as `/dev/cu.usbserial-*` or `/dev/cu.usbmodem*` — select yours
+  in **Settings → PTT**
+- Config and messages are stored in `~/.local/share/qtc/` (same as Linux) and preserved
+  across updates
+- VARA runs under Wine / CrossOver on macOS, same as on Linux
+
+#### Running from source (advanced)
+
+If you prefer to run from Python directly, the Linux/Mac `.tar.gz` release runs the same
+way as on Linux: `pip install -r requirements.txt` then `python3 main_window.py`.
+`install.sh` is written for Linux package managers and is not needed on macOS.
+
+---
+
 ## First-Time Setup
 
 1. Open **File → Settings → My Station** — enter callsign, name, QTH, and Home BBS
@@ -492,8 +530,8 @@ Measured settings, levels, timings and known quirks for each modem are in
 
 | Platform | Path |
 |---|---|
-| Linux / Pi — database | `~/.local/share/qtc/data/messages.db` |
-| Linux / Pi — config | `~/.local/share/qtc/config.json` |
+| Linux / Pi / macOS — database | `~/.local/share/qtc/data/messages.db` |
+| Linux / Pi / macOS — config | `~/.local/share/qtc/config.json` |
 | Windows — database | `%APPDATA%\qtc\data\messages.db` |
 | Windows — config | `%APPDATA%\qtc\config.json` |
 
@@ -530,7 +568,7 @@ sqlite3 ~/.local/share/qtc/data/messages.db "DELETE FROM bulletin_tombstones; DE
 - YAPP **upload** not yet implemented (download only)
 - YAPP over **Telnet** is unreliable — use an RF modem for file transfer
 - A YAPP file download cannot be stopped once it has started
-- Windows exe available as a separate release asset — no Python required (see releases page)
+- Windows exe and macOS app available as separate release assets — no Python required (see releases page). The macOS build is Apple Silicon (arm64) only and is not notarized — right-click → **Open** on first launch to clear Gatekeeper
 - `install.ps1` remains available for users who prefer running from source
 
 ---
