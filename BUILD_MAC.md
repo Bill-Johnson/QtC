@@ -197,9 +197,13 @@ Verify:
       reopen (QtC treats macOS the same as Linux for this — see
       `_get_app_dir()` in `main_window.py` — not `~/Library/Application
       Support/`)
-- [ ] On a *different* Mac that downloaded the zip: right-click the app →
-      Open (first launch only) to clear Gatekeeper's "unidentified
-      developer" warning, since the app isn't notarized
+- [ ] On a *different* Mac that downloaded the zip: clear Gatekeeper's
+      "unidentified developer" warning on first launch, since the app
+      isn't notarized. On **macOS 15 (Sequoia) and later**, a plain
+      double-click only offers Done / Move to Trash — click **Done**,
+      then **System Settings → Privacy & Security → Open Anyway**
+      (confirm once more with Touch ID or your password). On **macOS 14
+      and earlier**, right-click the app → **Open** still works.
 
 Upload `~/Build/QtC/dist/QtC-X.Y.Z-macos.zip` to the existing GitHub
 Release as another asset. Do not create a separate release.
@@ -260,6 +264,11 @@ that forced a separate file:
   `win32ctypes` nor its hidden imports.
 - `serial.tools.list_ports_posix` instead of
   `serial.tools.list_ports_windows`.
+- `BUNDLE()`'s `info_plist` sets `CFBundleShortVersionString` from
+  `main_window.py`'s `APP_VERSION` (read as text, the same way
+  `make_splash.py`'s `app_version()` does), so Finder's Get Info and
+  **About QtC** always show the version actually built — `QtC.spec` has
+  no equivalent since a Windows exe has no Info.plist.
 
 Everything else (datas, excludes, the no-bootloader-splash reasoning, the
 `_needed` module pre-check) is identical in intent to `QtC.spec` — see

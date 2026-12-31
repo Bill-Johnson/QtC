@@ -7,10 +7,14 @@
 # Mirrors QtC.spec (the Windows build) but targets a macOS .app bundle:
 # icns icon instead of ico, the macOS keyring backend instead of the
 # Windows Credential Manager one, and a BUNDLE() step that wraps the
-# COLLECT() output into QtC.app.
+# COLLECT() output into QtC.app. CFBundleShortVersionString is read from
+# main_window.py's APP_VERSION, so Finder and About QtC always agree with
+# the splash screen.
 #
 # Output: dist/QtC.app  (and dist/QtC/ with the raw one-folder build)
 
+import os
+import re
 import sys
 import importlib.util
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
@@ -29,6 +33,30 @@ if _missing:
         + '\n*** Fix:  "' + sys.executable + '" -m pip install '
           'pyinstaller pillow pyqt6 pyserial keyring\n')
 
+
+def _app_version() -> str:
+    """Read APP_VERSION = "X.Y.Z" from main_window.py without importing it
+    (importing would need PyQt6 already set up). Same approach as
+    make_splash.py's app_version(). Falls back to "0.0.0" so a build never
+    stops over this, but the version shown in Finder/About would be wrong —
+    worth noticing.
+
+    PyInstaller execs spec files without __file__, so this reads
+    'main_window.py' relative to the current directory — same assumption
+    pathex=['.'] below makes: run PyInstaller from the repo folder."""
+    try:
+        with open('main_window.py', encoding='utf-8') as f:
+            for line in f:
+                m = re.search(r'APP_VERSION\s*=\s*["\']([^"\']+)["\']', line)
+                if m:
+                    return m.group(1)
+    except OSError:
+        pass
+    return '0.0.0'
+
+
+APP_VERSION = _app_version()
+
 block_cipher = None
 
 a = Analysis(
@@ -45,7 +73,7 @@ a = Analysis(
         # PDF copy of the User Manual (Help -> User Manual), once the
         # release has one. Optional so builds before v1 still work.
         [('QtC-User-Manual.pdf', '.')]
-        if __import__('os').path.isfile('QtC-User-Manual.pdf') else []
+        if os.path.isfile('QtC-User-Manual.pdf') else []
     ),
     hiddenimports=[
         # pyserial is imported lazily inside ptt.py functions — must be explicit
@@ -152,5 +180,11 @@ app = BUNDLE(
         'CFBundleName': 'QtC',
         'CFBundleDisplayName': 'QtC',
         'NSHumanReadableCopyright': 'Copyright (C) 2025-2026 Bill Johnson, KC9MTP',
+        # Shown in Finder's Get Info and by About QtC. CFBundleShortVersionString
+        # keeps the "-dev" suffix (e.g. "1.1.0-dev") so the dev-build banner
+        # doesn't look like a numbered release; CFBundleVersion is numeric-only
+        # since macOS parses it when comparing build numbers.
+        'CFBundleShortVersionString': APP_VERSION,
+        'CFBundleVersion': re.sub(r'[^0-9.]', '', APP_VERSION) or '0.0.0',
     },
 )

@@ -427,10 +427,18 @@ Result: `QtC.app`.
 
 #### Step 3 — Run
 
-**Right-click `QtC.app` → Open** the first time (not a double-click) — QtC isn't
-notarized with an Apple Developer ID, so Gatekeeper calls it "from an unidentified
-developer" and a plain double-click refuses to open it. Choose **Open** in the dialog
-that follows. After this first launch, double-clicking works normally.
+QtC isn't notarized with an Apple Developer ID, so Gatekeeper blocks the first
+launch — expect this once, not every time.
+
+- **macOS 15 (Sequoia) and later:** double-click `QtC.app` — the dialog that
+  appears only offers **Done** / **Move to Trash**; click **Done**. Then open
+  **System Settings → Privacy & Security**, scroll to the Security section,
+  and click **Open Anyway** next to the QtC warning. Confirm **Open Anyway**
+  again (Touch ID or your password) in the dialog that follows.
+- **macOS 14 and earlier:** right-click `QtC.app` → **Open**, then choose
+  **Open** in the dialog that follows.
+
+After this first launch, double-clicking works normally.
 
 **macOS notes:**
 - VARA, Direwolf or SoundModem must be running before you click Connect in QtC
@@ -568,7 +576,7 @@ sqlite3 ~/.local/share/qtc/data/messages.db "DELETE FROM bulletin_tombstones; DE
 - YAPP **upload** not yet implemented (download only)
 - YAPP over **Telnet** is unreliable — use an RF modem for file transfer
 - A YAPP file download cannot be stopped once it has started
-- Windows exe and macOS app available as separate release assets — no Python required (see releases page). The macOS build is Apple Silicon (arm64) only and is not notarized — right-click → **Open** on first launch to clear Gatekeeper
+- Windows exe and macOS app available as separate release assets — no Python required (see releases page). The macOS build is Apple Silicon (arm64) only and is not notarized — see the macOS install section above for the Gatekeeper steps
 - `install.ps1` remains available for users who prefer running from source
 
 ---
