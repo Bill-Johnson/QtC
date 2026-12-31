@@ -1,4 +1,4 @@
-# QtC v0.16.2-beta — main_window.py  (built 2026-12-09)
+# QtC v1.0.0 — main_window.py  (built 2026-12-31)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -13,7 +13,8 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-APP_VERSION = "0.16.2-beta"  # keep in sync with header comment
+APP_VERSION = "1.0.0"  # keep in sync with header comment
+BUILD_DATE  = "2026-12-31"  # keep in sync with the header's "(built …)" date
 """
 QtC — Main Window (PyQt6)
 v0.2 — Quick-connect bar, auto-download, terminal swap button
@@ -34,13 +35,34 @@ from PyQt6.QtWidgets import (
     QRadioButton, QButtonGroup, QGroupBox, QTimeEdit
 )
 from PyQt6.QtCore import (Qt, QThread, pyqtSignal, QSize, QTimer, QTime,
-                          QObject, QEvent)
+                          QObject, QEvent, QUrl, QItemSelectionModel)
 from PyQt6.QtGui import (QFont, QColor, QTextCursor, QPalette, QAction, QPixmap,
-                         QShortcut, QKeySequence, QTextDocument)
+                         QShortcut, QKeySequence, QTextDocument, QDesktopServices)
 
 from transport import TelnetTransport
 from transport import VARA_MODEMS, vara_address, entry_vara_address
+from transport import bbs_entry_key, find_bbs_entry, follow_bbs_entry
 from transport import ConnectCancelled
+
+# Help-menu links. They only open the user's web browser; QtC itself makes
+# no network calls. Point at main so they match released builds.
+QTC_REPO_URL     = "https://github.com/Bill-Johnson/QtC"
+# The wiki is the LATEST manual (wording fixes + new screenshots go up with
+# dev; new-feature text waits for its release — Bill 2026-12-14). The PDF
+# shipped beside QtC matches the installed version.
+HELP_MANUAL_URL  = QTC_REPO_URL + "/wiki"
+MANUAL_PDF_NAME  = "QtC-User-Manual.pdf"
+HELP_RELEASE_URL = QTC_REPO_URL + "/releases/latest"
+# A -dev build runs from a clone of dev, which is ahead of every release, so
+# its What's New is the dev branch's VERSION file (Bill 2026-12-20).
+HELP_DEV_NEWS_URL = QTC_REPO_URL + "/blob/dev/VERSION"
+HELP_ISSUES_URL  = QTC_REPO_URL + "/issues"
+
+
+def whats_new_url(version=APP_VERSION):
+    """Help -> What's New: the dev VERSION file on -dev builds, else the
+    latest GitHub release."""
+    return HELP_DEV_NEWS_URL if version.endswith("-dev") else HELP_RELEASE_URL
 
 # AX.25 packet modems reached over AGW — transport key -> display name.
 AGW_MODEMS = {"direwolf": "Direwolf", "soundmodem": "(Qt)SoundModem"}
@@ -59,9 +81,10 @@ def vara_modem_names(config: dict = None, extra: str = "") -> list:
 
 
 AGW_DEFAULT_PORT = 8000   # Direwolf and QtSoundModem both default here
-from bbs_session import BBSSession, BBSMailSummary, DownloadAborted, SendAbandoned
+from bbs_session import (BBSSession, BBSMailSummary, DownloadAborted,
+                         SendAbandoned, MAX_SUBJECT_BYTES, fit_subject)
 
-from database import MessageDatabase, ContactsDB
+from database import MessageDatabase, ContactsDB, forget_bulletins_seen
 import credentials
 
 # Carried on sig_yapp_error to mean "the user pressed Abort", which is not
@@ -686,11 +709,12 @@ class SessionWorker(QThread):
             ptt = make_ptt(self.config.get("ptt", {}))
             if ptt is not None:
                 ptt._log = lambda d, txt: self.sig_log.emit(f"[{d}] {txt.strip()}")
-                if not isinstance(ptt, PTTController):
-                    # Stuck key / 30 s watchdog — fired from a worker
-                    # thread, so it goes out through a signal, never a
-                    # QMessageBox here.
-                    ptt._on_alert = lambda m: self.sig_error.emit(m)
+                # Stuck key / 35 s watchdog (every PTT kind since
+                # 2026-12-19) — fired from a worker thread, so it goes
+                # out through a signal, never a QMessageBox here.
+                ptt._on_alert = lambda m: self.sig_error.emit(m)
+                ptt.long_tx_s = profile.get("long_tx_s", 20)
+                ptt.modem_name = profile["name"]
                 ptt.open()
                 if not ptt.is_open:
                     # Don't abort the connect — VOX users and "I'll fix it later"
@@ -863,6 +887,8 @@ class SessionWorker(QThread):
         """The session's own reason when it has one (e.g. the BBS hung up
         mid-login), else the generic hint."""
         why = getattr(self.session, "login_error", None)
+        if getattr(self.session, "login_cancelled", False):
+            return why          # "Cancelled — QtC hung up …", not a failure
         return (f"Login failed — {why}" if why else
                 "Login failed — check callsign and BBS address.")
 
@@ -876,6 +902,9 @@ class SessionWorker(QThread):
         are answered by connect_and_login exactly as on a normal connect."""
         self.session = self._make_session()
         if not self.session.connect_and_login():
+            # Close what the login left open (2026-12-19): a packet link
+            # stayed up on the BBS, a Telnet socket stayed open.
+            self.session.abandon_login()
             self.sig_error.emit(self._login_failed_text())
             return
         self.sig_connected.emit()
@@ -897,6 +926,9 @@ class SessionWorker(QThread):
             self._run_terminal_connect()
             return
         if not self.session.connect_and_login():
+            # Close what the login left open (2026-12-19): a packet link
+            # stayed up on the BBS, a Telnet socket stayed open.
+            self.session.abandon_login()
             self.sig_error.emit(self._login_failed_text())
             return
         self.sig_connected.emit()
@@ -1646,13 +1678,20 @@ class ComposeDialog(_RememberSize, QDialog):
         # a 30 KB line into the BBS's input handling.
         self.to_edit.setMaxLength(80)
         self.at_bbs_edit.setMaxLength(80)
-        self.subject_edit.setMaxLength(128)
+        # The subject's cap is what the BBS keeps (see MAX_SUBJECT_BYTES).
+        self.subject_edit.setMaxLength(MAX_SUBJECT_BYTES)
+        self.subject_note = QLabel(
+            f"Subject is full: the BBS keeps {MAX_SUBJECT_BYTES} characters.")
+        self.subject_note.setStyleSheet("font-size: 12px;")
+        self.subject_note.setVisible(False)
+        self.subject_edit.textChanged.connect(self._on_subject_changed)
         self.type_combo   = QComboBox()
         self.type_combo.addItems(["Personal (P)", "Bulletin (B)"])
         self.at_bbs_edit.setPlaceholderText(
             "e.g. N0CALL.ST.USA.NOAM  (leave blank if unknown)")
         form.addRow("@ Home BBS:",  self.at_bbs_edit)
         form.addRow("Subject:",     self.subject_edit)
+        form.addRow("",             self.subject_note)
         form.addRow("Type:",        self.type_combo)
 
         # "Send immediately on next connection to any BBS" was here, and
@@ -1683,9 +1722,10 @@ class ComposeDialog(_RememberSize, QDialog):
             self.to_edit.setText(reply_to.get("from_call", ""))
             self.at_bbs_edit.setText(reply_to.get("bbs_source", ""))
             self.subject_edit.setText("Re: " + (reply_to.get("subject", "") or ""))
-            quoted = "\n".join(
-                f"> {l}" for l in (reply_to.get("body", "") or "").splitlines())
-            self.body_edit.setPlainText(f"\n\n--- Original ---\n{quoted}")
+            if reply_to.get("body"):     # empty = nothing to quote
+                quoted = "\n".join(
+                    f"> {l}" for l in reply_to["body"].splitlines())
+                self.body_edit.setPlainText(f"\n\n--- Original ---\n{quoted}")
 
         if draft:
             self.setWindowTitle("Compose Message — Draft")
@@ -1739,6 +1779,19 @@ class ComposeDialog(_RememberSize, QDialog):
         self.at_bbs_edit.setText(c.get("home_bbs") or "")
         self.save_link.setVisible(False)
         self.subject_edit.setFocus()
+
+    def _on_subject_changed(self, text):
+        """maxLength counts characters; accented letters are more than one
+        byte each, so trim those here. Say so once the box is full."""
+        fitted = fit_subject(text)
+        if fitted != text:
+            pos = self.subject_edit.cursorPosition()
+            self.subject_edit.setText(fitted)   # comes back through here
+            self.subject_edit.setCursorPosition(min(pos, len(fitted)))
+        # What was typed, not what is left: trimming a two-byte letter can
+        # leave 58, and that is still full.
+        self.subject_note.setVisible(
+            len(text.encode("utf-8", "replace")) >= MAX_SUBJECT_BYTES)
 
     def _on_to_changed(self, text):
         text = text.strip().upper()
@@ -2137,6 +2190,26 @@ class MailView(QWidget):
         super().__init__(parent)
         self._build_ui()
 
+    FOLDER_MIN_W = 135     # px: the folder pane is never narrower
+    FOLDER_MAX_W = 420     # px: how wide the divider can be dragged
+
+    def _fit_folder_pane(self):
+        """Keep the folder pane wide enough for its longest label.
+
+        Counts make labels longer ("🔔  Notifications (3 new)"), so this
+        runs whenever a label changes. It sets the pane's MINIMUM width;
+        the splitter then widens the pane if it was narrower. Measured
+        from the tree itself, so it follows the user's font and the
+        indent of bulletin categories. Never shrinks a pane the user
+        dragged wider."""
+        t = self.folder_tree
+        need = t.sizeHintForColumn(0) + 2 * t.frameWidth() + 6
+        sb = t.verticalScrollBar()
+        if sb.isVisible():
+            need += sb.sizeHint().width()
+        t.setMinimumWidth(max(self.FOLDER_MIN_W,
+                              min(need, self.FOLDER_MAX_W)))
+
     def _build_ui(self):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
@@ -2147,8 +2220,12 @@ class MailView(QWidget):
         # ── Folder tree ───────────────────────────────────────
         self.folder_tree = QTreeWidget()
         self.folder_tree.setHeaderHidden(True)
-        self.folder_tree.setMaximumWidth(185)
-        self.folder_tree.setMinimumWidth(135)
+        # Was a hard 185 px cap: "Notifications (3 new)" never fit, even
+        # full screen, and the divider couldn't be dragged wider (Bill,
+        # 2026-12-19). The cap is now only a drag limit, and
+        # _fit_folder_pane() keeps the minimum wide enough for every label.
+        self.folder_tree.setMaximumWidth(self.FOLDER_MAX_W)
+        self.folder_tree.setMinimumWidth(self.FOLDER_MIN_W)
 
         self._fi = QTreeWidgetItem(self.folder_tree, ["📥  Inbox"])
         self._fd = QTreeWidgetItem(self.folder_tree, ["📝  Drafts"])
@@ -2162,6 +2239,7 @@ class MailView(QWidget):
         self._bulletin_cat_items = {}   # category -> QTreeWidgetItem
 
         self.folder_tree.expandAll()
+        self._fit_folder_pane()
         self.folder_tree.currentItemChanged.connect(self._folder_changed)
         self.folder_tree.setCurrentItem(self._fi)
         h.addWidget(self.folder_tree)
@@ -2330,6 +2408,20 @@ class MailView(QWidget):
         # Stop the body from swallowing Tab as a literal tab character.
         self.preview_body.setTabChangesFocus(True)
 
+    @staticmethod
+    def _highlight_landing(table):
+        """Tab onto a list: Qt puts the cursor on the top row (which shows
+        its message) but doesn't select it, so nothing turned blue (Bill,
+        2026-12-25). A row already picked stays picked."""
+        if table.rowCount() and not table.selectionModel().hasSelection():
+            # A column in view: from a hidden one the arrow keys don't move.
+            col = next((c for c in range(table.columnCount())
+                        if not table.isColumnHidden(c)), 0)
+            idx = table.model().index(max(table.currentRow(), 0), col)
+            table.selectionModel().setCurrentIndex(
+                idx, QItemSelectionModel.SelectionFlag.ClearAndSelect
+                | QItemSelectionModel.SelectionFlag.Rows)
+
     def eventFilter(self, obj, event):
         if event.type() == QEvent.Type.KeyPress and obj in self._tab_cycle:
             key = event.key()
@@ -2338,6 +2430,8 @@ class MailView(QWidget):
                 step = -1 if key == Qt.Key.Key_Backtab else 1
                 nxt  = self._tab_cycle[(idx + step) % len(self._tab_cycle)]
                 nxt.setFocus(Qt.FocusReason.TabFocusReason)
+                if nxt is self.msg_table:
+                    self._highlight_landing(nxt)
                 return True
             # In the reading pane, Up/Down scroll the body a line at a time so
             # there's immediate feedback (a read-only QTextEdit otherwise just
@@ -2450,6 +2544,7 @@ class MailView(QWidget):
                     self._bulletin_cat_items[current_cat])
         finally:
             self.folder_tree.blockSignals(False)
+        self._fit_folder_pane()
 
     def _toggle_search(self):
         """Show or hide the search bar."""
@@ -2526,7 +2621,11 @@ class MailView(QWidget):
         for rd, folder in results:
             r = self.msg_table.rowCount()
             self.msg_table.insertRow(r)
-            unread = not rd.get("read", 0)
+            # Only folders that track read state can show as new; Sent,
+            # Outbox and Drafts rows have no "read" column.
+            tracks_read = (folder in ("inbox", "notifications")
+                           or folder.startswith("bulletin"))
+            unread = tracks_read and not rd.get("read", 0)
             font = QFont(); font.setBold(unread)
             dot = QTableWidgetItem("●" if unread else "")
             dot.setForeground(QColor("#0066cc" if unread else "#cccccc"))
@@ -2616,6 +2715,7 @@ class MailView(QWidget):
         self._fn.setText(
             0, f"🔔  Notifications ({notifications} new)"
             if notifications else "🔔  Notifications")
+        self._fit_folder_pane()
 
     def load_table(self, rows, folder: str):
         """Populate the message table for the given folder.
@@ -2639,10 +2739,13 @@ class MailView(QWidget):
         self.btn_delete.setEnabled(False)
         is_bulletin = folder == "bulletins" or folder.startswith("bulletin:")
         is_notif    = folder == "notifications"
-        self.btn_mark_all_read.setVisible(folder == "inbox" or is_notif)
-        # No composing or replying to bulletins or QtC notifications
+        self.btn_mark_all_read.setVisible(
+            folder == "inbox" or is_notif or is_bulletin)
+        # No composing from a bulletin folder. Reply there writes to the
+        # bulletin's sender, as SR does on the BBS (user report, 2026-12-27).
+        # Nothing to answer in QtC's own notifications.
         self.btn_new.setVisible(not is_bulletin and not is_notif)
-        self.btn_reply.setVisible(not is_bulletin and not is_notif)
+        self.btn_reply.setVisible(not is_notif)
         self.btn_reply.setText("✏  Open Draft" if folder == "drafts"
                                else "↩  Reply")
         self.btn_delete.setVisible(True)
@@ -2691,7 +2794,9 @@ class MailView(QWidget):
         for rd in rows:
             r = self.msg_table.rowCount()
             self.msg_table.insertRow(r)
-            unread = not rd.get("read", 0)
+            # Sent has no read state (no "read" column): never bold, no dot.
+            # Only Inbox and Notifications (show_from) track read/unread.
+            unread = show_from and not rd.get("read", 0)
             font = QFont(); font.setBold(unread)
 
             # QtC notifications get a bell icon so they read as "from QtC,
@@ -2773,7 +2878,7 @@ class MailView(QWidget):
         """Show message in preview pane, updating button states."""
         is_bulletin = folder == "bulletins" or folder.startswith("bulletin:")
         self.btn_delete.setEnabled(True)   # enabled for all folders including bulletins
-        self.btn_reply.setEnabled(folder in ("inbox", "drafts"))
+        self.btn_reply.setEnabled(folder in ("inbox", "drafts") or is_bulletin)
 
         # Every value below comes from the BBS (or a draft the user typed).
         # QLabel renders HTML, so a subject like <img src="/dev/zero"> would
@@ -2850,9 +2955,13 @@ class MailView(QWidget):
 
         self.preview_body.setExtraSelections(selections)
 
-        # Scroll to first match
+        # Scroll to first match. Only move the cursor there: selecting the
+        # word would cover its amber with the system selection color, which
+        # is a pale gray-blue on Windows.
         if selections:
-            self.preview_body.setTextCursor(selections[0].cursor)
+            first = QTextCursor(selections[0].cursor)
+            first.setPosition(first.selectionStart())
+            self.preview_body.setTextCursor(first)
 
     def mark_row_read(self, row: int):
         """Remove bold and unread marker from a table row.
@@ -2967,8 +3076,12 @@ class BulletinSelectDialog(_RememberSize, QDialog):
         btns = QDialogButtonBox()
         btn_dl   = btns.addButton("📥  Download Selected",
                                    QDialogButtonBox.ButtonRole.AcceptRole)
-        btn_skip = btns.addButton("⏭  Skip Bulletins This Session",
+        # Skipped bulletins are tombstoned: never offered again until
+        # Settings → Bulletins → Reset. "This Session" misled (2026-12-20).
+        btn_skip = btns.addButton("⏭  Skip These Bulletins",
                                    QDialogButtonBox.ButtonRole.RejectRole)
+        btn_skip.setToolTip("Not offered again. Settings → Bulletins → "
+                            "Reset brings them back.")
         btns.accepted.connect(self.accept)
         btns.rejected.connect(self.reject)
         layout.addWidget(btns)
@@ -3043,7 +3156,8 @@ class SettingsDialog(_RememberSize, QDialog):
         tabs.addTab(self._tab_user,              "👤  My Station")
         tabs.addTab(self._build_bbs_tab(),       "📡  BBS List")
         tabs.addTab(self._build_ptt_tab(),       "🎙️  PTT")
-        tabs.addTab(self._build_bulletins_tab(), "📋  Bulletins")
+        self._tab_bulletins = self._build_bulletins_tab()
+        tabs.addTab(self._tab_bulletins,         "📋  Bulletins")
         self._tab_mailcall = self._build_mailcall_tab()
         tabs.addTab(self._tab_mailcall,          "📬  Mail-Call !!!")
         tabs.addTab(self._build_app_tab(),       "⚙️  App")
@@ -3053,6 +3167,11 @@ class SettingsDialog(_RememberSize, QDialog):
         tabs.currentChanged.connect(
             lambda i: tabs.widget(i) is self._tab_mailcall
             and self._mc_refresh_availability())
+        # Same for Bulletins: Home BBS only, so grey it out without one.
+        tabs.currentChanged.connect(
+            lambda i: tabs.widget(i) is self._tab_bulletins
+            and self._bull_refresh_availability())
+        self._bull_refresh_availability()
 
         btns = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok |
@@ -3364,13 +3483,29 @@ class SettingsDialog(_RememberSize, QDialog):
         return w
 
     _PTT_NOTES = {
+        # Wording: Bill 2026-12-17 (VARA HF first, VARA FM Windows /
+        # Linux, never both). Matches manual ch. 6.
         "none": (
-            "<i>No PTT from QtC: the radio keys itself (VOX, a SignaLink, "
-            "or VARA's own PTT setting).</i>"),
+            "<i><b>VARA HF</b> has no PTT setting of its own: choose COM Port "
+            "or CAT here, or leave None if your interface keys from the "
+            "audio (VOX, SignaLink).<br>"
+            "<b>VARA FM on Windows:</b> choose the COM port in VARA FM → "
+            "Settings → PTT, and leave PTT Mode here at <b>None</b>.<br>"
+            "<b>VARA FM on Linux:</b> set VARA FM's PTT to VOX, then choose "
+            "COM Port here and pick your /dev/ttyUSB# or /dev/ttyACM#.<br>"
+            "<b>Never turn on PTT in both your modem and QtC.</b> They will "
+            "fight over the COM port.</i>"),
         "com": (
-            "<i><b>Digirig Mobile:</b> select its ttyUSB port, signal = RTS.<br>"
-            "VARA sends PTT ON / PTT OFF on its command port — this app keys<br>"
-            "the radio accordingly.  Set VARA's own PTT setting to <b>None</b>.<br><br>"
+            "<i><b>Digirig:</b> select its serial port (COM# on Windows, "
+            "/dev/ttyUSB# on Linux), signal = RTS.<br>"
+            "<b>VARA HF</b> has no PTT setting of its own. It sends PTT ON / "
+            "PTT OFF on its command port and QtC keys the radio here.<br>"
+            "<b>VARA FM on Windows:</b> choose the COM port in VARA FM → "
+            "Settings → PTT, and leave PTT Mode here at <b>None</b>.<br>"
+            "<b>VARA FM on Linux:</b> set VARA FM's PTT to VOX, then choose "
+            "COM Port here and pick your /dev/ttyUSB# or /dev/ttyACM#.<br>"
+            "<b>Never turn on PTT in both your modem and QtC.</b> They will "
+            "fight over the COM port.<br><br>"
             "<b>Only one program can hold the serial port at a time.</b><br>"
             "If <i>Vara Terminal</i> or another PTT-driving client is running,<br>"
             "close it before testing here or before connecting.<br><br>"
@@ -3383,20 +3518,20 @@ class SettingsDialog(_RememberSize, QDialog):
             "Start <b>flrig</b> first, with the radio connected and its PTT set "
             "to CAT. QtC asks flrig to key the radio, so the CAT port stays "
             "with flrig and other programs (Data2G, logging) can share it.<br><br>"
-            "flrig listens on port <b>12345</b>. Set VARA's own PTT setting to "
-            "<b>None</b>.<br>"
+            "flrig listens on port <b>12345</b>. For VARA FM, use VARA FM's "
+            "own PTT setting instead.<br>"
             "QtC releases PTT by itself if it is ever keyed for more than "
-            "30 seconds.<br><br>"
+            "35 seconds.<br><br>"
             "Test PTT keys the radio for 1 second without connecting to a station.</i>"),
         "rigctld": (
             "<i>For radios keyed over <b>CAT</b>, through Hamlib's "
             "<b>rigctld</b>.<br>"
             "Start it first, e.g. <code>rigctld -m &lt;model&gt; -r COM8 "
             "-s 115200</code> (<code>rigctl -l</code> lists the model numbers).<br>"
-            "It listens on port <b>4532</b>. Set VARA's own PTT setting to "
-            "<b>None</b>.<br>"
+            "It listens on port <b>4532</b>. For VARA FM, use VARA FM's own "
+            "PTT setting instead.<br>"
             "QtC releases PTT by itself if it is ever keyed for more than "
-            "30 seconds.<br><br>"
+            "35 seconds.<br><br>"
             "Test PTT keys the radio for 1 second without connecting to a station.</i>"),
     }
 
@@ -3405,6 +3540,14 @@ class SettingsDialog(_RememberSize, QDialog):
         self.ptt_port.blockSignals(True)
         self.ptt_port.clear()
         ports = list_serial_ports()
+        # The saved port stays listed and selected even when it isn't
+        # plugged in right now (Digirig unplugged, Windows renumbered it).
+        # Before 2026-12-17 it wasn't listed, so Settings → OK silently
+        # saved the FIRST port found (another device) or blanked it.
+        # Found by tests/test_upgrade.py on the HP.
+        if select_port and not select_port.startswith("(") \
+                and select_port not in ports:
+            ports = [select_port] + ports
         if not ports:
             self.ptt_port.addItem("(no ports found)")
         else:
@@ -3522,6 +3665,7 @@ class SettingsDialog(_RememberSize, QDialog):
             "home_bbs", "").strip().upper()
         home_bbs = home_bbs_raw.split(".")[0].split("-")[0]
         self._bull_connected_at_open = self._is_connected_for_bulletins()
+        self._bull_home_widgets = []   # greyed out while Home BBS is blank
 
         # Master switch — gates both LC seeding/refresh AND the per-
         # category L> bulletin check on connect.
@@ -3530,11 +3674,21 @@ class SettingsDialog(_RememberSize, QDialog):
         self.chk_bull_auto.setChecked(
             bool(b.get("check_on_connect", False)))
         outer.addWidget(self.chk_bull_auto)
+        self._bull_home_widgets.append(self.chk_bull_auto)
+
+        # Shown only while My Station's Home BBS is blank. Bulletins run
+        # on the Home BBS only, so without one there is nothing to set
+        # (_is_home_bbs() is False then, whatever is ticked here).
+        self.lbl_bull_no_home = QLabel(
+            "<b>Set a Home BBS on the My Station tab to use bulletins.</b>")
+        self.lbl_bull_no_home.setWordWrap(True)
+        outer.addWidget(self.lbl_bull_no_home)
 
         note = QLabel(
-            "<i>When enabled, QtC fetches the list of available "
-            "categories from your Home BBS on first connect and "
-            "refreshes once every 30 days. <b>Refresh now</b> gets it "
+            "<i>QtC fetches the list of categories from your Home BBS "
+            "on your first connect there, even with this box off. "
+            "While the box is on, it refreshes the list every 10 days. "
+            "<b>Refresh now</b> gets it "
             "straight away: it connects to your Home BBS, fetches the "
             "list and hangs up.<br>"
             "Tick the categories below to subscribe.</i>")
@@ -3554,6 +3708,26 @@ class SettingsDialog(_RememberSize, QDialog):
             "background: #FAEEDA; border-left: 3px solid #BA7517; "
             "color: #633806; font-size: 11px; padding: 8px 12px;")
         outer.addWidget(warn)
+
+        # Be kind box (Bill 2026-12-17): same words and look as the
+        # Mail-Call tab's. Display only.
+        self.lbl_bull_be_kind = QLabel(
+            "<b>⚠️  Be kind to your sysop and the frequency</b><br>"
+            "Tick only the categories you'll actually read. New bulletins "
+            "in every ticked category come down each time you connect to "
+            "your Home BBS. On a slow or weak link a big batch can take a "
+            "very long time, and the BBS and the frequency are tied up "
+            "the whole while. You can always tick more later.")
+        self.lbl_bull_be_kind.setWordWrap(True)
+        if self._dark:
+            self.lbl_bull_be_kind.setStyleSheet(
+                "QLabel { background:#3a2a14; color:#ffd9a8; "
+                "border:1px solid #6a4a24; border-radius:4px; padding:8px; }")
+        else:
+            self.lbl_bull_be_kind.setStyleSheet(
+                "QLabel { background:#fff4d6; color:#5a3a08; "
+                "border:1px solid #d4a84a; border-radius:4px; padding:8px; }")
+        outer.addWidget(self.lbl_bull_be_kind)
 
         # Header row for the categories list
         home_label = home_bbs or "Home BBS"
@@ -3580,7 +3754,9 @@ class SettingsDialog(_RememberSize, QDialog):
         # The checkable category list IS the subscription UI.
         self.lst_bull_cats = QListWidget()
         self.lst_bull_cats.setFont(QFont("Courier New", 10))
-        self.lst_bull_cats.setMinimumHeight(200)
+        # Low enough that the tab still fits at the dialog's minimum
+        # height; at 160 it covered the text below (it scrolls).
+        self.lst_bull_cats.setMinimumHeight(80)
         # Render: merge cached categories with existing subscriptions
         # (the latter so migration from the old free-text UI doesn't
         # lose the user's picks before LC has ever run).
@@ -3589,6 +3765,7 @@ class SettingsDialog(_RememberSize, QDialog):
                          (b.get("subscriptions") or []) if s.strip()]
         self._bull_populate_cat_list(known, existing_subs)
         outer.addWidget(self.lst_bull_cats)
+        self._bull_home_widgets.append(self.lst_bull_cats)
 
         list_footnote = QLabel(
             "<i>Categories shown with '?' are subscribed but had no "
@@ -3628,17 +3805,7 @@ class SettingsDialog(_RememberSize, QDialog):
         reset_btn_row.addStretch()
         reset_layout.addLayout(reset_btn_row)
         outer.addWidget(self._bull_reset_box)
-
-        # No-home-BBS gate — the Reset section is meaningless without it.
-        if not home_bbs:
-            self._bull_reset_box.setEnabled(False)
-            no_home = QLabel(
-                "<i>Set a Home BBS on the My Station tab to enable "
-                "bulletin reset.</i>")
-            no_home.setStyleSheet(
-                f"color: {self._note_color}; font-size: 11px;")
-            no_home.setWordWrap(True)
-            outer.addWidget(no_home)
+        self._bull_home_widgets.append(self._bull_reset_box)
 
         first_connect_note = QLabel(
             "<i><b>First-time connects to your Home BBS:</b> the very "
@@ -3747,6 +3914,16 @@ class SettingsDialog(_RememberSize, QDialog):
                 result.append(cat)
         return result
 
+    def _bull_refresh_availability(self):
+        """Grey out the bulletin settings while My Station's Home BBS is
+        blank (as typed now, like Mail-Call), and show why. Tick marks
+        are kept, not cleared: they come back to life once a Home BBS is
+        set, and nothing runs without one anyway."""
+        has_home = bool(self._mc_live_home_bbs())
+        for wdg in self._bull_home_widgets:
+            wdg.setEnabled(has_home)
+        self.lbl_bull_no_home.setVisible(not has_home)
+
     def _bull_saved_home_bbs(self) -> str:
         """Home BBS as SAVED (the parent's live config): Refresh now
         connects with what is saved, not with an unsaved edit in My
@@ -3842,8 +4019,8 @@ class SettingsDialog(_RememberSize, QDialog):
             f"Reset bulletin check state for {home_bbs}?\n\n"
             f"This will:\n"
             f"  • Forget that you've checked bulletins on {home_bbs} "
-            f"before (so the next check will re-tombstone all but the "
-            f"2 newest per category, capping any backlog)\n"
+            f"before (so the next check keeps only the newest 2 or 3 "
+            f"per category, depending on the link, capping any backlog)\n"
             f"  • Clear all 'previously skipped' markers for {home_bbs} "
             f"(so bulletins you skipped before become eligible again)\n\n"
             f"This does NOT delete any downloaded bulletins from your "
@@ -3863,9 +4040,10 @@ class SettingsDialog(_RememberSize, QDialog):
         p = self.parent()
         if p is None:
             return
-        flag_key = f"bulletins_seen@{home_bbs}"
-        had_flag = (p.config.setdefault("visited_bbs", {})
-                    .pop(flag_key, None) is not None)
+        # Flags and tombstones are kept per BBS List entry (N0BBS-1), not
+        # per bare Home BBS call: clear them under any SSID (2026-12-20).
+        had_flag = forget_bulletins_seen(
+            p.config.setdefault("visited_bbs", {}), home_bbs) > 0
         try:
             n_tombs = p.db.clear_bulletin_tombstones_for_bbs(home_bbs)
         except Exception as e:
@@ -3874,7 +4052,8 @@ class SettingsDialog(_RememberSize, QDialog):
             return
         save_config(p.config)
         # Mirror into our snapshot so OK won't re-add the flag
-        self._cfg.setdefault("visited_bbs", {}).pop(flag_key, None)
+        forget_bulletins_seen(self._cfg.setdefault("visited_bbs", {}),
+                              home_bbs)
 
         QMessageBox.information(
             self, "Reset complete",
@@ -3936,8 +4115,8 @@ class SettingsDialog(_RememberSize, QDialog):
         "</ul>"
         "<p>If any of these fail, QtC will not know, and the radio may "
         "key anyway.</p>"
-        "<p>QtC is still <b>Beta</b>. Do not walk away from a radio on a "
-        "timer until you have built trust through supervised cycles first.</p>"
+        "<p>Do not walk away from a radio on a timer until you have built "
+        "trust through supervised cycles first.</p>"
     )
 
     def _build_mailcall_tab(self) -> QWidget:
@@ -4191,12 +4370,19 @@ class SettingsDialog(_RememberSize, QDialog):
         combo = self.combo_mc_connection
         combo.blockSignals(True)
         combo.clear()
-        for entry in matching:
-            combo.addItem(self._mc_entry_label(entry), userData=entry)
-        for i, entry in enumerate(matching):
-            if self._mc_entry_key(entry) == want:
-                combo.setCurrentIndex(i)
-                break
+        labels = [self._mc_entry_label(e) for e in matching]
+        for entry, label in zip(matching, labels):
+            if labels.count(label) > 1:
+                # Same BBS on the same modem, e.g. two bands: the name and
+                # frequency are what the user can tell them apart by.
+                freq = str(entry.get("freq") or "").strip()
+                extra = [str(entry.get("name") or "").strip(),
+                         f"{freq} MHz" if freq else ""]
+                label = " — ".join([label] + [x for x in extra if x])
+            combo.addItem(label, userData=entry)
+        idx = find_bbs_entry(matching, want)
+        if idx >= 0:
+            combo.setCurrentIndex(idx)
         combo.blockSignals(False)
 
         self.lbl_mc_home.setText(home or "(not set — configure in My Station)")
@@ -4409,11 +4595,7 @@ class SettingsDialog(_RememberSize, QDialog):
     @staticmethod
     def _mc_entry_key(entry: dict) -> dict:
         """Composite key that survives bbs_list reorders/edits."""
-        return {
-            "callsign":  entry.get("callsign", "").upper(),
-            "transport": entry.get("transport", ""),
-            "host":      entry.get("host", ""),
-        }
+        return bbs_entry_key(entry)
 
     def _mc_selected_entry(self):
         """The bbs_list entry the user has currently selected, or None."""
@@ -4767,9 +4949,22 @@ class SettingsDialog(_RememberSize, QDialog):
         p = self.parent()
         live_auto = ((p.config.get("bulletins", {}).get(
                         "auto_category_update", {}) if p else {}) or {})
+        last_lc_at = live_auto.get("last_lc_at")
+        known_cats = live_auto.get("known_categories") or []
+        # Home BBS changed (base call) -> clear the LC timer AND the old
+        # Home BBS's category list. Bill 2026-12-13: "It needs to know
+        # what's on the new Home BBS right away", not up to
+        # LC_REFRESH_DAYS later. The empty list makes the new Home BBS's
+        # first LC the baseline, so it doesn't post a "New bulletin
+        # category" notice for every category the old one lacked.
+        # Subscriptions (tick marks) are kept.
+        if (self._base_callsign(self._mc_live_home_bbs())
+                != self._base_callsign(self._orig_home_bbs)):
+            last_lc_at = None
+            known_cats = []
         self._cfg["bulletins"]["auto_category_update"] = {
-            "last_lc_at":       live_auto.get("last_lc_at"),
-            "known_categories": live_auto.get("known_categories") or [],
+            "last_lc_at":       last_lc_at,
+            "known_categories": known_cats,
         }
 
         # PTT tab
@@ -5457,14 +5652,9 @@ class MailCallScheduler(QObject):
     def _find_entry(self):
         cfg = self._get_config()
         key = (cfg.get("mail_call", {}) or {}).get("bbs_key") or {}
-        if not key.get("callsign"):
-            return None
-        for e in cfg.get("bbs_list", []):
-            if (e.get("callsign", "").upper() == key.get("callsign", "")
-                and e.get("transport", "")    == key.get("transport", "")
-                and e.get("host", "")         == key.get("host", "")):
-                return e
-        return None
+        entries = cfg.get("bbs_list", [])
+        i = find_bbs_entry(entries, key)
+        return entries[i] if i >= 0 else None
 
     def _validate(self):
         """
@@ -5516,7 +5706,7 @@ class MailCallScheduler(QObject):
 
     def _do_fire(self, entry):
         if self._is_busy():
-            self.sig_skipped.emit("manual session already active")
+            self.sig_skipped.emit("QtC is busy")
             return
         self.sig_fire.emit(entry)
 
@@ -5597,7 +5787,10 @@ class MainWindow(QMainWindow):
             cmd_port=vara_cfg.get("hf_cmd_port", 8300),
             data_port=vara_cfg.get("hf_data_port", 8301),
         )
-        self._vara_ctrl.open()   # silent — ok if VARA not running yet
+        # No open() here: on Windows a refused localhost connect waits out
+        # the 2 s timeout per port (Linux refuses at once), which froze
+        # start-up ~8 s with VARA closed (HP, 2026-12-17). The background
+        # re-link below makes the first try as soon as the window is up.
 
         # Quiet re-link. VARA takes one client, and until QtC holds its
         # port VARA's TUNE button refuses ("link VARA with RMS Express…").
@@ -5612,6 +5805,7 @@ class MainWindow(QMainWindow):
         self._vara_relink_timer.setInterval(5000)
         self._vara_relink_timer.timeout.connect(self._vara_relink_tick)
         self._vara_relink_timer.start()
+        self._vara_link_soon()
 
         mycall = self.config.get("user", {}).get("callsign", "").upper()
         self.setWindowTitle(f"QtC - {mycall}" if mycall else "QtC")
@@ -5645,10 +5839,19 @@ class MainWindow(QMainWindow):
         self._send_current    = 0
         self._last_disconnect_time = 0.0   # used to add extra VARA reset delay
         self._last_link_bps   = 0          # last seen VARA link speed for estimates
+        self._link_stats      = {}         # {"bps": int, "sn": float} for the status bar
         self._post_lc_action  = None   # callable to run after sig_categories_ready
         # Settings → Bulletins → Refresh now (see bull_refresh_categories)
         self._lc_refresh      = None   # dict of dialog callbacks while one runs
         self._lc_only_pending = False  # next _on_connect is LC-only
+        # v1 #1 (Refresh-now sign-off race, 2026-12-06): the link is still
+        # up for a few seconds while QtC hangs up. A Refresh now pressed
+        # then took the "already connected" path and queued an LC behind
+        # the logout, which ran with no session ("Not connected to BBS").
+        # Both flags mean "this session is ending, don't start anything on
+        # it"; _on_disconnected and _on_error clear them.
+        self._lc_only_session = False  # this link is a Refresh now LC-only one
+        self._signing_off     = False  # hang-up asked for, link not down yet
                                        # (used to chain LC → bulletin check in the
                                        # connect flow; cleared as it fires)
         self._update_folder_counts()   # populate badges on startup
@@ -5699,6 +5902,18 @@ class MainWindow(QMainWindow):
         self._mc_retry_timer = QTimer(self)
         self._mc_retry_timer.setInterval(1000)   # 1s status countdown tick
         self._mc_retry_timer.timeout.connect(self._mc_retry_tick)
+        self._mc_link_timer = QTimer(self)       # see _mc_wait_for_link
+        self._mc_link_timer.setInterval(500)
+        self._mc_link_timer.timeout.connect(self._mc_link_tick)
+        self._mc_link_deadline = None
+        # The toolbar as the user left it, and as Mail-Call set it. None =
+        # nothing to put back.
+        self._mc_toolbar_before = None
+        self._mc_toolbar_set    = None
+        self._mc_firing         = False   # _on_connect called by Mail-Call
+        self._mc_putback_timer  = QTimer(self)
+        self._mc_putback_timer.setInterval(500)
+        self._mc_putback_timer.timeout.connect(self._mc_put_toolbar_back)
         self._restore_window_state()
 
     # ── Remembered sizes (2026-11-22) ─────────────────────────────
@@ -5815,9 +6030,20 @@ class MainWindow(QMainWindow):
         act_keys = QAction("⌨  &Keyboard Shortcuts", self)
         act_keys.setShortcut(QKeySequence("F1"))
         act_keys.triggered.connect(self._on_shortcuts_help)
-        act_about = QAction("&About", self)
+        act_manual = QAction("📖  User &Manual", self)
+        act_manual.triggered.connect(self._on_user_manual)
+        act_news = QAction("What's &New", self)
+        act_news.triggered.connect(lambda: self._open_help_url(whats_new_url()))
+        act_issue = QAction("&Report a Problem", self)
+        act_issue.triggered.connect(lambda: self._open_help_url(HELP_ISSUES_URL))
+        act_about = QAction("&About QtC", self)
         act_about.triggered.connect(self._on_about)
+        help_menu.addAction(act_manual)
         help_menu.addAction(act_keys)
+        help_menu.addSeparator()
+        help_menu.addAction(act_news)
+        help_menu.addAction(act_issue)
+        help_menu.addSeparator()
         help_menu.addAction(act_about)
 
     # ── Toolbar ───────────────────────────────────────────────────
@@ -6288,7 +6514,7 @@ class MainWindow(QMainWindow):
                 f"[SYS] Modem link now {host}:{cmd} "
                 f"({VARA_MODEMS[entry['transport']]['name']})\n", "#888888")
         self._vara_was_linked = False
-        ctrl.open()
+        self._vara_link_soon()
 
     def _on_save_bbs(self):
         is_telnet = (self.tb_stack.currentIndex() == 1)
@@ -6341,7 +6567,13 @@ class MainWindow(QMainWindow):
         """Return True if currently connected BBS matches the user's Home BBS."""
         home = self.config.get("user", {}).get("home_bbs", "").upper().strip()
         if not home:
-            return True   # no home BBS set — allow bulletins anywhere
+            # No Home BBS set means NOT home. Bulletins (LC and the L>
+            # sweep) run on the Home BBS only, never "anywhere": bulletin
+            # dedup is per BBS (msg number + BBS), so another BBS's
+            # bulletins all look new and get downloaded again, and it
+            # costs shared airtime. Was "allow anywhere" from v0.9.6 to
+            # 2026-12-13, which contradicted the Home-BBS-only rule.
+            return False
         connected = self._get_active_bbs_entry().get("callsign", "").upper().strip()
         # Home BBS may be in hierarchical form e.g. N0CALL.#REGION.ST.USA.NOAM
         # Match on the first segment (node callsign) only
@@ -6422,10 +6654,26 @@ class MainWindow(QMainWindow):
         """
         if self.mode_combo.currentText() not in self._TB_VARA_BW:
             return   # packet mode — nothing to tell VARA
-        if not self._vara_ctrl.is_open:
-            self._vara_ctrl.open()
+        # Not linked: don't open here (GUI thread; a closed VARA cost 4 s
+        # on Windows). Start the background link now; _vara_relink_tick
+        # sends the BW the moment it links.
         if self._vara_ctrl.is_open:
             self._vara_ctrl.set_bandwidth(bw)
+        else:
+            self._vara_link_soon()
+
+    def _vara_link_soon(self):
+        """Link to the modem now, off the GUI thread (2026-12-17).
+
+        Every idle open used to run on the GUI thread. With VARA closed,
+        Windows takes the whole 2 s timeout to refuse each port, so the
+        window froze 4 s on Settings → OK, a BBS switch, a BW change or
+        the end of every session, and ~8 s at start-up (Linux refuses at
+        once). Now they all run _vara_relink_tick, which opens in a
+        thread; the follow-up ticks see the new link and send the BW,
+        so a running VARA is linked as quickly as before."""
+        for ms in (0, 400, 2500):
+            QTimer.singleShot(ms, self._vara_relink_tick)
 
     def _vara_relink_tick(self):
         """Re-link VaraControl to VARA if it is not held. GUI thread.
@@ -6463,6 +6711,13 @@ class MainWindow(QMainWindow):
     # ── Connection ────────────────────────────────────────────────
 
     def _on_connect(self):
+        if self._mc_active_entry is not None and not self._mc_firing:
+            # The user clicked Connect between Mail-Call's tries: this is
+            # their session, to the BBS the toolbar shows right now.
+            self._on_log("[SCHED] Mail-Call: Connect clicked — this run is "
+                         "dropped, the next one is at its usual time")
+            self._mc_toolbar_before = None
+            self._mc_end_retry()
         entry     = self._get_active_bbs_entry()
         transport = entry.get("transport", "vara_hf")
 
@@ -6480,8 +6735,7 @@ class MainWindow(QMainWindow):
             where = f"{entry['host']}:{entry['telnet_port']}"
             if self._mc_active_entry is not None:
                 self._on_log(f"[SCHED] Skipped — no Telnet login saved for {where}")
-                self._mc_active_entry  = None
-                self._mc_session_owned = False
+                self._mc_end_retry()
                 return
             QMessageBox.information(self, "No Telnet login",
                 f"No Telnet login is saved for {where}.\n\n"
@@ -6560,13 +6814,17 @@ class MainWindow(QMainWindow):
                 self.worker.modem_port_retry = _VT.PORT_RETRY_RESET
 
         # Remember this BBS so it pre-selects on next launch
-        self.config.setdefault("app", {})["last_bbs_index"] = self.bbs_combo.currentIndex()
+        # (not for a Mail-Call run: that's not the user's pick)
+        if not self._mc_firing:
+            self.config.setdefault("app", {})["last_bbs_index"] = (
+                self.bbs_combo.currentIndex())
         save_config(self.config)
 
         if self._lc_only_pending:
             # Bulletins → Refresh now: log in, LC, hang up — whatever view
             # is showing. The worker never asks for the mail run.
             self._lc_only_pending    = False
+            self._lc_only_session    = True
             self._login_only_connect = False
             self._auto_run_active    = True
             self.debug_view.append(
@@ -6596,6 +6854,7 @@ class MainWindow(QMainWindow):
             self._set_status("Cancelling the connect…", connecting=True)
             return
         if self.worker:
+            self._signing_off = True
             self.worker.do_disconnect()
         self._set_status("Disconnecting…", connecting=True)
 
@@ -6676,6 +6935,29 @@ class MainWindow(QMainWindow):
             self._set_status("Terminal mode — type commands manually.",
                              connected=True)
             self._check_outbox_for_terminal()
+            why = getattr(self.worker.session, "login_error", None) \
+                if self.worker else None
+            if why:
+                self.terminal.append(
+                    f"\n[{why} You can also type it here yourself.]\n",
+                    "#ff4444")
+                self._set_status(why, connected=True)
+
+    def _blocked_by_login(self, what: str) -> bool:
+        """True (and says so) when a Terminal-view Telnet connect is still
+        at the username or password prompt. The link is up, so the buttons
+        are on, but anything sent now is taken as the answer."""
+        s = self.worker.session if self.worker else None
+        if not getattr(s, "at_login_prompt", lambda: False)():
+            return False
+        self._on_log(f"[SYS] {what} not started — the BBS is still asking "
+                     "for a username or password")
+        QMessageBox.warning(self, "Not Logged In",
+            "The BBS is still asking for a username or password.\n\n"
+            "Finish logging in from Terminal view, or disconnect and check "
+            f"the Telnet login for this BBS. Then use {what} again.\n\n"
+            "Nothing was sent.")
+        return True
 
     def _check_outbox_for_terminal(self):
         """In Terminal/Debug view with no mail check running, still notify
@@ -6880,6 +7162,8 @@ class MainWindow(QMainWindow):
         self.btn_connect.setEnabled(True)
         self.btn_disconnect.setEnabled(False)
         self._logged_in = False
+        self._lc_only_session = False
+        self._signing_off     = False
         self.mail_view.enable_send_outbox(False)
         self._set_status("Disconnected", connected=False)
         self.terminal.append("\n=== Disconnected ===\n", "#ff8844")
@@ -6890,6 +7174,7 @@ class MainWindow(QMainWindow):
         self._send_total      = 0
         self._send_current    = 0
         self._send_done       = 0
+        self._send_rows       = []
         # A link that drops mid Send / Receive must not leave the flag set,
         # or the next one would be refused as "already running".
         self._sr_active       = False
@@ -6900,6 +7185,7 @@ class MainWindow(QMainWindow):
         self.status_label.setVisible(True)
         self._vara_info_label.setVisible(False)
         self._vara_info_label.setText("")
+        self._link_stats = {}
         # Mark that we just disconnected — _on_connect will apply
         # a longer VARA reset delay if this was a remote disconnect
         self._last_disconnect_time = __import__("time").time()
@@ -6914,7 +7200,9 @@ class MainWindow(QMainWindow):
                         None if r.get("cancelled") else
                         "The link closed before the category list arrived.")
         # Reclaim the VaraControl socket for pre-session BW commands
-        self._vara_ctrl.reclaim()
+        # (re-opened in the background, not here on the GUI thread).
+        self._vara_ctrl.reclaim(reopen=False)
+        self._vara_link_soon()
 
     # ── YAPP file download ────────────────────────────────────────
 
@@ -6925,6 +7213,18 @@ class MainWindow(QMainWindow):
         os.makedirs(d, exist_ok=True)
         return d
 
+    def _last_download_dir(self) -> str:
+        """The folder picked for the last download (Bill, 2026-12-22), or
+        QtC's own when there is none or it's gone (USB stick unplugged)."""
+        d = self.config.get("app", {}).get("download_dir") or ""
+        return d if os.path.isdir(d) else self._downloads_dir
+
+    def _remember_download_dir(self, d: str):
+        app = self.config.setdefault("app", {})
+        if app.get("download_dir") != d:
+            app["download_dir"] = d
+            save_config(self.config)
+
     def _on_get_file_clicked(self):
         """
         Show the YAPP download dialog.
@@ -6934,6 +7234,8 @@ class MainWindow(QMainWindow):
         if not self.worker or not self.worker.session:
             QMessageBox.warning(self, "Not Connected",
                 "Connect to a BBS first, then type 'files' to see available files.")
+            return
+        if self._blocked_by_login("Get File"):
             return
 
         dlg = QDialog(self)
@@ -6951,7 +7253,7 @@ class MainWindow(QMainWindow):
         form.addRow("Filename:", filename_edit)
 
         savedir_row = QHBoxLayout()
-        savedir_edit = QLineEdit(self._downloads_dir)
+        savedir_edit = QLineEdit(self._last_download_dir())
         savedir_edit.setToolTip("Local directory where the file will be saved.")
         browse_btn = QPushButton("Browse…")
         browse_btn.setFixedWidth(72)
@@ -7008,6 +7310,7 @@ class MainWindow(QMainWindow):
 
         filename = filename_edit.text().strip()
         save_dir = savedir_edit.text().strip() or self._downloads_dir
+        self._remember_download_dir(save_dir)
 
         # A file transfer runs to completion once it starts — there is no
         # Abort for it (see _ABORT_TIP_YAPP), and over RF that is real
@@ -7087,6 +7390,8 @@ class MainWindow(QMainWindow):
         self.btn_connect.setEnabled(False)   # briefly disabled while VARA recovers
         self.btn_disconnect.setEnabled(False)
         self._logged_in = False
+        self._lc_only_session = False
+        self._signing_off     = False
         self._set_status(f"Error: {msg}", connected=False)
         self.terminal.append(f"\n[ERROR] {msg}\n", "#ff4444")
         self.debug_view.append(f"\n[ERROR] {msg}\n", "#ff4444")
@@ -7120,8 +7425,9 @@ class MainWindow(QMainWindow):
         # modem or pick another entry and go (2026-12-02).
         t = getattr(getattr(self.worker, "session", None), "transport", None)
         if t is not None and hasattr(t, "_modem_reached") and not t._modem_reached:
-            self._vara_ctrl.reclaim(self._vara_ctrl.gen)
+            self._vara_ctrl.reclaim(self._vara_ctrl.gen, reopen=False)
             self.btn_connect.setEnabled(True)
+            self._vara_link_soon()
             return
 
         # Give the modem its reset pause (VARA 8 s; none for the open
@@ -7145,9 +7451,10 @@ class MainWindow(QMainWindow):
         it would steal the modem from that connect (2026-11-14)."""
         if gen is not None and gen != self._vara_ctrl.gen:
             return
-        self._vara_ctrl.reclaim(gen)
+        self._vara_ctrl.reclaim(gen, reopen=False)
         self.btn_connect.setEnabled(True)
         self._logged_in = False   # not connected yet — stays off until next connect
+        self._vara_link_soon()
         self.terminal.append(
             f"[SYS] {self._active_modem_name()} ready — you may reconnect.\n",
             "#888888")
@@ -7158,16 +7465,17 @@ class MainWindow(QMainWindow):
         - Debug view: ALL lines (full verbose output)
         - Terminal view: only [RX] and [TX] lines (readable BBS text)
         - Status bar: last line regardless
-        - VARA info label: updated from [BITRATE] lines
+        - Link-stats label: speed and S/N from [RX-CMD] BITRATE / SN lines
         """
         # Always goes to debug
         self.debug_view.append(line + "\n", "#8888ff")
 
-        # Parse VARA link statistics from [BITRATE] log lines
-        # Format: [BITRATE] VARA HF  CONNECTED  BW500  1200 BPS
-        # or:     [BITRATE] SPEED 1200  SN 18  BW 500
-        if "[BITRATE]" in line.upper() or "[IAMALIVE]" in line.upper():
-            self._update_vara_info(line)
+        # Link speed and S/N from the modem's command port. They arrive as
+        # "[RX-CMD] BITRATE (1)  566 bps TX" and "[RX-CMD] SN 25.6" (VARA
+        # HF / FM, Data2G). The old test looked for a "[BITRATE]" tag that
+        # no transport ever wrote, so the label never showed.
+        if line.startswith("[RX-CMD]"):
+            self._update_vara_info(line[len("[RX-CMD]"):])
 
         # Terminal gets only readable BBS content — not PTT/CMD/SYS noise
         tag = line.split("]")[0].lstrip("[").strip().upper() if "]" in line else ""
@@ -7182,22 +7490,21 @@ class MainWindow(QMainWindow):
 
         self.status_label.setText(line[:100])
 
-    def _update_vara_info(self, line: str):
-        """Extract and display VARA link stats from a log line."""
-        import re
-        bps_m = re.search(r'(\d+)\s*BPS', line, re.I)
-        sn_m  = re.search(r'\bSN[:\s]+(\d+)', line, re.I)
-        bw_m  = re.search(r'BW[:\s]*(\d+)', line, re.I)
-        parts = []
-        if bps_m:
-            parts.append(f"{bps_m.group(1)} bps")
-            self._last_link_bps = int(bps_m.group(1))
-        if sn_m:
-            parts.append(f"SN {sn_m.group(1)}")
-        if bw_m:
-            parts.append(f"BW{bw_m.group(1)}")
-        if parts:
-            self._vara_info_label.setText("  ".join(parts))
+    def _update_vara_info(self, cmd_line: str):
+        """Show the link's speed and S/N in the status bar (the parsing is
+        transport.parse_link_stat; a BITRATE and an SN line each update
+        their own half)."""
+        from transport import parse_link_stat, format_link_stats
+        stat = parse_link_stat(cmd_line)
+        if stat is None:
+            return
+        key, val = stat
+        self._link_stats[key] = val
+        if key == "bps":
+            self._last_link_bps = val
+        text = format_link_stats(self._link_stats)
+        if text:
+            self._vara_info_label.setText(text)
             self._vara_info_label.setVisible(True)
 
     def _format_bbs_output(self, text: str) -> str:
@@ -7302,7 +7609,8 @@ class MainWindow(QMainWindow):
         finishes the mail stage: connect-with-mail, connect-without-mail,
         and the manual Refresh check.
 
-        Runs LC first when it is due (Home BBS, every LC_REFRESH_DAYS) so
+        Runs LC first when it is due (Home BBS: the first connect there,
+        box on or off, then every LC_REFRESH_DAYS while the box is on) so
         newly-created categories are discovered, then chains into the
         `L> CATEGORY` sweep. Falls through to the outbox when bulletins
         are off, there are no subscriptions, or this is not the Home BBS.
@@ -7342,7 +7650,13 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(200, lambda: self.worker.do_check_bulletins(
             subs, unattended=unattended))
 
-    LC_REFRESH_DAYS = 30
+    # 10 days, not 30 (Bill 2026-12-08, v1 #10). BBSes delete bulletins
+    # after about 30 days, so a category that only gets the odd post can
+    # be created AND emptied between two 30-day LC checks and never be
+    # seen. 0.14.0 had 10; a1368b5 raised it to 30 to line up with OP
+    # without asking. OP_REFRESH_DAYS stays 30. Home BBS only, so this is
+    # one short LC listing about every 10 days.
+    LC_REFRESH_DAYS = 10
 
     # ── Settings → Bulletins → Refresh now ─────────────────────────────
     # Bill, 2026-11-29: the button used to work only while already
@@ -7401,11 +7715,23 @@ class MainWindow(QMainWindow):
         r = {"on_status": on_status, "on_done": on_done, "on_fail": on_fail}
 
         if self.worker and self.worker.session and self._logged_in:
+            if self._signing_off or self._lc_only_session:
+                # v1 #1: the session is hanging up (a Refresh now's own
+                # LC-only link, or any session QtC or the user is ending).
+                # An LC queued now would run after the link is gone.
+                on_fail("QtC is still hanging up from the last session. "
+                        "Try again in a moment.")
+                return
             if not self._is_home_bbs():
                 on_fail(f"You're connected to "
                         f"{self._get_active_bbs_entry().get('callsign', 'a BBS')}, "
                         f"not your Home BBS ({home}).\n\n"
                         "Disconnect first, then press Refresh now again.")
+                return
+            if getattr(self.worker.session, "at_login_prompt",
+                       lambda: False)():
+                on_fail("The BBS is still asking for a username or password. "
+                        "Finish logging in from Terminal view, then try again.")
                 return
             self._lc_refresh = r
             on_status("Fetching categories…", False)
@@ -7459,20 +7785,28 @@ class MainWindow(QMainWindow):
                 r[k] = None
 
     def _auto_category_update_due(self) -> bool:
-        """True iff 'Check for new bulletins on connect' is on AND
-        (last_lc_at is None OR (now - last_lc_at) >= LC_REFRESH_DAYS).
-        Caller is expected to verify we're on Home BBS first.
+        """Is an automatic LC due on this Home BBS connect?
 
-        30 days matches SessionWorker.OP_REFRESH_DAYS deliberately, so LC
-        and OP fall due on the same connect and a normal session carries
-        no housekeeping traffic at all."""
+          - Never run on this Home BBS (last_lc_at empty): True, even
+            with 'Check for new bulletins on connect' OFF. v1 #9 (Bill
+            2026-12-08): the first Home BBS connect always lists the
+            categories, so Settings → Bulletins already shows them. One
+            LC, once per Home BBS; a Home BBS change clears last_lc_at
+            (Settings OK) and so counts as a new first connect. Nothing
+            downloads: the L> sweep still needs the box on + ticks.
+          - Box ON: also every LC_REFRESH_DAYS after the last LC.
+          - Box OFF after that first LC: never again (Refresh now only).
+
+        Caller is expected to verify we're on Home BBS first.
+        LC_REFRESH_DAYS (10) is shorter than OP_REFRESH_DAYS (30) on
+        purpose: see the note on LC_REFRESH_DAYS."""
         bull_cfg = self.config.get("bulletins", {}) or {}
-        if not bull_cfg.get("check_on_connect", False):
-            return False
         auto_cfg = bull_cfg.get("auto_category_update", {}) or {}
         last = auto_cfg.get("last_lc_at")
         if not last:
             return True
+        if not bull_cfg.get("check_on_connect", False):
+            return False
         import datetime as _dt
         try:
             last_dt = _dt.datetime.strptime(
@@ -7523,10 +7857,14 @@ class MainWindow(QMainWindow):
         # Bulletin stage — its own bounded `L> CATEGORY` sweep. Returns
         # here only if there is nothing to sweep; otherwise the outbox
         # prompt happens after the bulletin check completes.
+        # The first-connect LC (v1 #9) must run here too: a first Home BBS
+        # connect that finds new mail comes this way, not via the no-mail
+        # path.
         bull_cfg = self.config.get("bulletins", {})
-        if (self._is_home_bbs()
-                and bull_cfg.get("check_on_connect", False)
-                and bull_cfg.get("subscriptions", [])):
+        if self._is_home_bbs() and (
+                (bull_cfg.get("check_on_connect", False)
+                 and bull_cfg.get("subscriptions", []))
+                or self._auto_category_update_due()):
             self._start_bulletin_stage()
             return
 
@@ -7694,6 +8032,7 @@ class MainWindow(QMainWindow):
         else:
             return
         self._set_status(f"{why} — disconnecting…", connected=True)
+        self._signing_off = True
         QTimer.singleShot(800, self._on_disconnect)
 
     # ── Outbox ────────────────────────────────────────────────────
@@ -7721,6 +8060,8 @@ class MainWindow(QMainWindow):
         if not (self.worker and self.worker.session):
             QMessageBox.warning(self, "Not Connected",
                 "Connect to a BBS first, then press Send / Receive.")
+            return
+        if self._blocked_by_login("Send / Receive"):
             return
         if self._auto_run_active:
             # QtC is already driving this session: a Mail view Connect, a
@@ -7838,6 +8179,7 @@ class MainWindow(QMainWindow):
         # in the 2026-09-20 flow audit. (The progress pill no longer comes
         # from either of them — _run_send drives it as each send starts.)
         self._send_done    = 0
+        self._send_rows    = [row["id"] for row in pending]
         for i, row in enumerate(pending, 1):
             self.worker.do_send(
                 row["to_call"], row["subject"],
@@ -7847,10 +8189,17 @@ class MainWindow(QMainWindow):
     def _on_send_result(self, success: bool, to_call: str):
         total = getattr(self, "_send_total", 1) or 1
         if success:
-            for row in self.db.get_pending_outbox():
-                if row["to_call"].upper() == to_call.upper():
-                    self.db.mark_sent(row["id"])
-                    break
+            # Results come back in the order the batch went out, so this
+            # one belongs to row _send_done. Matching on the To call mixed
+            # up two messages to the same call: with the first failed and
+            # the second sent, the first was the one marked sent.
+            rows = getattr(self, "_send_rows", [])
+            done = getattr(self, "_send_done", 0)
+            row_id = rows[done] if done < len(rows) else next(
+                (r["id"] for r in self.db.get_pending_outbox()
+                 if r["to_call"].upper() == to_call.upper()), None)
+            if row_id is not None:
+                self.db.mark_sent(row_id)
             # Increment address book use count so this contact rises in dropdown
             self.cdb.increment_use(to_call)
             # The counter is driven from _run_send now, at the moment each
@@ -8030,6 +8379,12 @@ class MainWindow(QMainWindow):
         if folder == "notifications":
             self.db.mark_all_notifications_read()
             self._refresh_folder("notifications")
+        elif folder == "bulletins" or folder.startswith("bulletin:"):
+            # A category folder marks that category; 📋 Bulletins marks
+            # them all (Bill 2026-12-20). Used to mark the Inbox here.
+            self.db.mark_bulletins_read(
+                folder.split(":", 1)[1] if ":" in folder else None)
+            self._refresh_folder(folder)
         else:
             self.db.mark_all_read()
             self._refresh_folder("inbox")
@@ -8055,12 +8410,21 @@ class MainWindow(QMainWindow):
         if not self._current_row_id:
             return
         # In Drafts the same button reads "Open Draft"
-        if getattr(self, "_current_row_folder", "") == "drafts":
+        folder = getattr(self, "_current_row_folder", "")
+        if folder == "drafts":
             self._on_open_draft()
             return
-        for rd in self.db.get_inbox():
+        # Ids are per table: an Inbox message can share a bulletin's id.
+        is_bulletin = folder == "bulletins" or folder.startswith("bulletin:")
+        for rd in (self.db.get_bulletins() if is_bulletin
+                   else self.db.get_inbox()):
             if rd["id"] == self._current_row_id:
-                if self._run_compose(reply_to=dict(rd)):
+                rd = dict(rd)
+                if is_bulletin:
+                    # Personal, to the sender, and no quote: a bulletin can
+                    # be 15 KB, and SR sends none of it back (Bill).
+                    rd["body"] = ""
+                if self._run_compose(reply_to=rd):
                     QMessageBox.information(self, "Queued",
                         "Reply saved to outbox.")
                 break
@@ -8178,12 +8542,21 @@ class MainWindow(QMainWindow):
 
     def _on_settings(self):
         old_mc = dict(self.config.get("mail_call", {}) or {})
+        old_bbs = copy.deepcopy(self.config.get("bbs_list", []))
         dlg = SettingsDialog(self.config, parent=self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             self.config = dlg.get_config()
             save_config(self.config)
             self._fill_mode_combo()
+            # Stay on the BBS the toolbar was on. The rebuilt list starts at
+            # its first entry, and the next Connect would call that one.
+            idx = follow_bbs_entry(old_bbs, self.bbs_combo.currentIndex(),
+                                   self.config.get("bbs_list", []))
             self._reload_bbs_combo()
+            if idx >= 0:
+                self.bbs_combo.blockSignals(True)
+                self.bbs_combo.setCurrentIndex(idx)
+                self.bbs_combo.blockSignals(False)
             self._on_combo_changed(self.bbs_combo.currentIndex())
             mycall = self.config.get("user", {}).get("callsign", "").upper()
             self.setWindowTitle(f"QtC - {mycall}" if mycall else "QtC")
@@ -8230,13 +8603,35 @@ class MainWindow(QMainWindow):
         self._on_log(
             f"[SCHED] Mail-Call: {name} not answering on {where} — "
             f"warned at Settings save")
-        QMessageBox.warning(self, "Mail-Call: modem not running",
-            f"Mail-Call is set to connect to {entry.get('callsign', '?')} "
-            f"through {name}, but nothing is answering on {where}. "
-            f"{name} doesn't seem to be running.\n\n"
-            f"Start {name} before the next Mail-Call{when}. If it is still "
-            f"down then, Mail-Call retries a few times without "
-            f"transmitting and waits for the following slot.")
+        self._mc_modem_warning_box(
+            name, where, str(entry.get("callsign", "?")), when).exec()
+
+    def _mc_modem_warning_box(self, name: str, where: str,
+                              call: str, when: str) -> QMessageBox:
+        """The "modem not running" warning, in the red of the Mail-Call
+        tab's "armed" note. It follows straight after "Settings Saved" and
+        used to look just like it, so it was easy to click away
+        (Bill, 2026-12-23)."""
+        name, where, call = (html.escape(s) for s in (name, where, call))
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("Mail-Call: modem not running")
+        box.setTextFormat(Qt.TextFormat.RichText)
+        box.setText(
+            f"<p style='font-size:16pt; font-weight:bold'>"
+            f"{name} is not running</p>"
+            f"<p>Mail-Call is set to connect to <b>{call}</b> through "
+            f"{name}, but nothing is answering on {where}.</p>"
+            f"<p><b>Start {name} before the next Mail-Call{when}.</b></p>"
+            f"<p>If it is still down then, Mail-Call retries a few times "
+            f"without transmitting and waits for the following slot.</p>")
+        if self.config.get("app", {}).get("dark_mode", False):
+            bg, fg = "#3a1414", "#ffc8c8"
+        else:
+            bg, fg = "#fde4e4", "#7a1010"
+        box.setStyleSheet(f"QMessageBox {{ background:{bg}; }} "
+                          f"QMessageBox QLabel {{ background:{bg}; color:{fg}; }}")
+        return box
 
     def _modem_not_running(self, entry: dict):
         """(modem name, "host:port") when the entry's modem program isn't
@@ -8272,6 +8667,10 @@ class MainWindow(QMainWindow):
     MC_RETRY_SECONDS      = 180    # 3 minutes between attempts (busy or fail)
     MC_MAX_TRIES          = 5      # combined budget per slot (busy + connect-fail)
     MC_SLOT_DEADLINE_SECS = 1200   # 20-minute wall-clock cap per slot
+    # VARA HF reports BUSY within a fraction of a second of a new link
+    # (Bill's log, 2026-12-23).
+    MC_LISTEN_SECS        = 3      # linked this long before trusting "clear"
+    MC_LINK_WAIT_SECS     = 10     # modem not linked by then: try the connect
 
     def _mc_handle_fire(self, entry: dict):
         """
@@ -8287,7 +8686,7 @@ class MainWindow(QMainWindow):
         directly via self._on_log(...).
         """
         if not self.btn_connect.isEnabled():
-            self._on_log("[SCHED] Skipped — manual session already active")
+            self._on_log("[SCHED] Skipped — QtC is busy")
             return
 
         # New slot — claim ownership and stamp the wall-clock deadline.
@@ -8312,7 +8711,7 @@ class MainWindow(QMainWindow):
             self._mc_tries_used = 1
             self._mc_do_connect(entry)
 
-    def _mc_attempt_vara_fire(self, entry: dict):
+    def _mc_attempt_vara_fire(self, entry: dict, link_timed_out=False):
         """
         Make a VARA Mail-Call attempt. Order of checks:
 
@@ -8320,10 +8719,13 @@ class MainWindow(QMainWindow):
              what the counter says (this is the ping-pong safety net).
           2. Combined try budget (busy + connect-fail) — rolls over if
              MC_MAX_TRIES has already been spent.
-          3. Channel busy (VaraControl DCD) — burns one credit, schedules
+          3. Load the entry into the toolbar as saved, and give its modem
+             time to link and report. The busy state used to be read from
+             whatever modem the toolbar was on (Bill, 2026-12-23).
+          4. Channel busy (VaraControl DCD) — burns one credit, schedules
              a +MC_RETRY_SECONDS retry. RF politeness on top of VARA's own
              internal channel-clear wait.
-          4. Clear — burns one credit and fires the connect. A connect-fail
+          5. Clear — burns one credit and fires the connect. A connect-fail
              later triggers another retry via _on_error, which calls
              _mc_handle_connect_failure.
 
@@ -8350,12 +8752,33 @@ class MainWindow(QMainWindow):
             self._mc_end_retry()
             return
 
-        # 3. Channel busy — increment and schedule retry. VARA only: AGW
+        # 3. The saved entry, and its own modem
+        if not self.btn_connect.isEnabled():
+            self._on_log("[SCHED] Mail-Call: cancelled — "
+                         "manual session active")
+            self._mc_end_retry()
+            return
+        if not self._mc_load_entry(entry):
+            self._mc_end_retry()
+            return
+        if (entry.get("transport") in VARA_MODEMS and not link_timed_out
+                and not self._mc_link_ready(entry)):
+            self._mc_wait_for_link()
+            return
+
+        # 4. Channel busy — increment and schedule retry. VARA only: AGW
         #    has no BUSY report, and the packet modems carrier-sense on
         #    their own before every transmission.
         if (entry.get("transport") in VARA_MODEMS
                 and self._vara_ctrl.is_busy()):
             self._mc_tries_used += 1
+            if self._mc_tries_used >= self.MC_MAX_TRIES:
+                self._on_log(
+                    f"[SCHED] Mail-Call: channel busy "
+                    f"(try {self._mc_tries_used}/{self.MC_MAX_TRIES}) — "
+                    f"that was the last try, rolling over to next slot")
+                self._mc_end_retry()
+                return
             self._on_log(
                 f"[SCHED] Mail-Call: channel busy "
                 f"(try {self._mc_tries_used}/{self.MC_MAX_TRIES}) — "
@@ -8363,13 +8786,55 @@ class MainWindow(QMainWindow):
             self._mc_schedule_retry(entry)
             return
 
-        # 4. Clear — increment and fire
+        # 5. Clear — increment and fire
         self._mc_tries_used += 1
         if self._mc_tries_used > 1:
             self._on_log(
                 f"[SCHED] Mail-Call: try {self._mc_tries_used}/"
                 f"{self.MC_MAX_TRIES}, firing connect")
         self._mc_do_connect(entry)
+
+    def _mc_on_entry_modem(self, entry: dict) -> bool:
+        """True when the idle modem link points at this entry's modem."""
+        c = self._vara_ctrl
+        return ((c.vara_host, int(c.cmd_port), int(c.data_port))
+                == entry_vara_address(self.config.get("vara", {}), entry))
+
+    def _mc_link_ready(self, entry: dict) -> bool:
+        """Linked to this entry's modem long enough to know if it's busy."""
+        return (self._mc_on_entry_modem(entry)
+                and self._vara_ctrl.linked_secs() >= self.MC_LISTEN_SECS)
+
+    def _mc_wait_for_link(self):
+        """Look again in a moment, without holding up the window."""
+        self._on_log(f"[SCHED] Mail-Call: listening on "
+                     f"{self._active_modem_name()} before calling")
+        self._mc_link_deadline = (
+            datetime.now() + timedelta(seconds=self.MC_LINK_WAIT_SECS))
+        self._mc_link_timer.start()
+        self._vara_relink_tick()
+
+    def _mc_link_tick(self):
+        entry = self._mc_active_entry
+        if entry is None:
+            self._mc_link_timer.stop()
+            return
+        if not (self.config.get("mail_call", {}) or {}).get("enabled"):
+            self._on_log("[SCHED] Mail-Call: cancelled — feature disabled")
+            self._mc_end_retry()
+            return
+        late = datetime.now() >= self._mc_link_deadline
+        moved = not self._mc_on_entry_modem(entry)   # toolbar changed meanwhile
+        if (moved or late or self._mc_link_ready(entry)
+                or not self.btn_connect.isEnabled()):
+            self._mc_link_timer.stop()
+            # A modem that never linked goes on to the connect, which fails
+            # and takes the normal retry path; nothing reaches the radio.
+            self._mc_attempt_vara_fire(
+                entry, link_timed_out=late and not moved
+                and not self._vara_ctrl.is_open)
+            return
+        self._vara_relink_tick()
 
     def _mc_schedule_retry(self, entry: dict):
         """Arm the +MC_RETRY_SECONDS countdown for the next attempt. Shared
@@ -8384,6 +8849,7 @@ class MainWindow(QMainWindow):
         if not self._mc_retry_timer.isActive():
             self._mc_retry_timer.start()
         self._mc_retry_tick()   # show countdown immediately
+        self._mc_put_toolbar_back()
 
     def _mc_retry_tick(self):
         """1-second tick between Mail-Call attempts — update the status bar
@@ -8487,8 +8953,10 @@ class MainWindow(QMainWindow):
         self._mc_retry_target   = None
         self._mc_retry_deadline = None
         self._mc_retry_timer.stop()
+        self._mc_link_timer.stop()
         self._mc_scheduler.set_status_paused(False)
         self._mc_scheduler.refresh()
+        self._mc_put_toolbar_back()
 
     def _mc_handle_connect_failure(self, msg: str):
         """Called from _on_error when Mail-Call owns the failed connect.
@@ -8532,28 +9000,91 @@ class MainWindow(QMainWindow):
             f"(next try {self._mc_tries_used + 1}/{self.MC_MAX_TRIES})")
         self._mc_schedule_retry(entry)
 
-    def _mc_do_connect(self, entry: dict):
-        """Final step — select the right BBS-combo entry, fire Connect."""
-        want = (entry.get("callsign", "").upper(),
-                entry.get("transport", ""),
-                entry.get("host", ""))
-        matched_idx = -1
-        for i in range(self.bbs_combo.count()):
-            e = self.bbs_combo.itemData(i) or {}
-            if (e.get("callsign", "").upper(),
-                e.get("transport", ""),
-                e.get("host", "")) == want:
-                matched_idx = i
-                break
+    def _toolbar_state(self) -> dict:
+        """Which BBS the toolbar is on, and everything typed or picked."""
+        return {"entry": bbs_entry_key(self.bbs_combo.currentData() or {}),
+                "mode":  self.mode_combo.currentText(),
+                "bw":    self.bw_combo.currentText(),
+                "text":  [e.text() for e in self._toolbar_edits()]}
+
+    def _toolbar_edits(self):
+        return (self.call_edit, self.telnet_call_edit,
+                self.host_edit, self.port_edit)
+
+    def _mc_put_toolbar_back(self):
+        """Return the toolbar to where the user left it before a run.
+
+        Otherwise someone who stepped away during a run comes back, clicks
+        Connect and calls the wrong BBS (Bill, 2026-12-23). Waits for a
+        session or modem recovery to finish. If the user has changed the
+        toolbar since Mail-Call set it, it is left alone."""
+        before = self._mc_toolbar_before
+        if before is None:
+            self._mc_putback_timer.stop()
+            return
+        if (not self.btn_connect.isEnabled() or self._logged_in
+                or self._mc_link_timer.isActive()):
+            self._mc_putback_timer.start()
+            return
+        self._mc_putback_timer.stop()
+        self._mc_toolbar_before = None
+        if self._toolbar_state() != self._mc_toolbar_set:
+            return
+        idx = find_bbs_entry(
+            [self.bbs_combo.itemData(i) for i in range(self.bbs_combo.count())],
+            before["entry"])
+        if idx < 0:
+            return              # deleted from the BBS List meanwhile
+        if self.bbs_combo.currentIndex() != idx:
+            self.bbs_combo.setCurrentIndex(idx)
+        if self.mode_combo.findText(before["mode"]) >= 0:
+            self.mode_combo.setCurrentText(before["mode"])
+        if self.bw_combo.findText(before["bw"]) >= 0:
+            self.bw_combo.setCurrentText(before["bw"])
+        for edit, text in zip(self._toolbar_edits(), before["text"]):
+            edit.setText(text)
+
+    def _mc_load_entry(self, entry: dict) -> bool:
+        """Put this entry in the toolbar exactly as saved in the BBS List.
+
+        Connect uses what the toolbar shows, so a callsign, mode, bandwidth
+        or host left there by hand would go into an unattended call
+        (Bill, 2026-12-23)."""
+        matched_idx = find_bbs_entry(
+            [self.bbs_combo.itemData(i) for i in range(self.bbs_combo.count())],
+            bbs_entry_key(entry))
         if matched_idx < 0:
             self._on_log("[SCHED] Skipped — chosen BBS no longer in list")
-            return
+            return False
 
-        self.bbs_combo.setCurrentIndex(matched_idx)
+        now = self._toolbar_state()
+        if self._mc_toolbar_before is None or now != self._mc_toolbar_set:
+            self._mc_toolbar_before = now
+        if self.bbs_combo.currentIndex() != matched_idx:
+            self.bbs_combo.setCurrentIndex(matched_idx)   # loads its fields
+        else:
+            self._on_combo_changed(matched_idx)           # reload them
+        saved = self.bbs_combo.itemData(matched_idx)
+        p = VARA_MODEMS.get(saved.get("transport"))
+        if p and p["bw"] and saved.get("bw") not in p["bw"]:
+            # None saved: the toolbar would keep the one it had
+            self.bw_combo.setCurrentText(p["bw_default"])
+        self._mc_toolbar_set = self._toolbar_state()
+        return True
+
+    def _mc_do_connect(self, entry: dict):
+        """Final step — the saved entry in the toolbar, then Connect."""
+        if not self._mc_load_entry(entry):
+            self._mc_end_retry()
+            return
         self._on_log(
             f"[SCHED] Mail-Call firing → {entry.get('callsign','?')} "
             f"via {entry.get('transport','?')}")
-        self._on_connect()
+        self._mc_firing = True
+        try:
+            self._on_connect()
+        finally:
+            self._mc_firing = False
 
     def _mc_update_status(self, text: str):
         """Show/hide and update the Mail-Call status label in the status bar."""
@@ -8564,12 +9095,95 @@ class MainWindow(QMainWindow):
         """Scheduler reported a skipped fire — log it to the Debug view."""
         self._on_log(f"[SCHED] Skipped — {reason}")
 
+    def _open_help_url(self, url: str):
+        """Open a Help-menu link in the user's browser (no network call by QtC)."""
+        if not QDesktopServices.openUrl(QUrl(url)):
+            QMessageBox.information(self, "QtC",
+                f"QtC couldn't open this for you. You can open it yourself:\n\n{url}")
+
+    @staticmethod
+    def _find_manual_pdf():
+        """The PDF copy of the User Manual that came with this QtC, or None.
+        Linux install: beside main_window.py (~/.local/share/qtc). Windows
+        exe: beside QtC.exe, or in _internal/ (PyInstaller datas)."""
+        dirs = [os.path.dirname(os.path.abspath(__file__)), _APP_DIR]
+        if getattr(sys, "frozen", False):
+            dirs = [os.path.dirname(sys.executable),
+                    getattr(sys, "_MEIPASS", "")] + dirs
+        for d in dirs:
+            path = os.path.join(d, MANUAL_PDF_NAME) if d else ""
+            if path and os.path.isfile(path):
+                return path
+        return None
+
+    def _on_user_manual(self):
+        """Help → User Manual: the PDF that matches this version (if it was
+        shipped) and a link to the latest manual on the GitHub wiki."""
+        dlg = QDialog(self)
+        dlg.setWindowTitle("QtC User Manual")
+        lay = QVBoxLayout(dlg)
+        pdf = self._find_manual_pdf()
+        if pdf:
+            lay.addWidget(QLabel("You can find a PDF copy of the User Manual here:"))
+            row = QHBoxLayout()
+            path_lbl = QLabel(pdf)
+            path_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            row.addWidget(path_lbl, 1)
+            btn_pdf = QPushButton("Open PDF")
+            btn_pdf.clicked.connect(
+                lambda: self._open_help_url(QUrl.fromLocalFile(pdf).toString()))
+            row.addWidget(btn_pdf)
+            lay.addLayout(row)
+            lay.addSpacing(10)
+            lead = "Or you can find the latest version here:"
+        else:
+            lead = "You can find the latest version of the User Manual here:"
+        lay.addWidget(QLabel(lead))
+        link = QLabel(f'<a href="{HELP_MANUAL_URL}">{HELP_MANUAL_URL}</a>')
+        link.setTextFormat(Qt.TextFormat.RichText)
+        link.linkActivated.connect(self._open_help_url)
+        lay.addWidget(link)
+        btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        btns.rejected.connect(dlg.reject)
+        lay.addWidget(btns)
+        self._manual_dlg = dlg         # for tests
+        dlg.exec()
+
+    ABOUT_TEXT = (
+        "A BBS mail client for LinBPQ / BPQ32 and other BBSes.<br>"
+        "Compatible with: VARA HF, VARA FM, AX.25 packet<br>"
+        "(Direwolf, QtSoundModem), and Telnet.<br>"
+        "Emerging modems tested: Data2G, Mercury, VardeFM.<br><br>"
+        "© 2025–2026 Bill Johnson, KC9MTP<br>"
+        "Free software under the GNU GPL v3. No warranty."
+    )
+
     def _on_about(self):
-        QMessageBox.about(self, "About QtC",
-            f"<b>QtC</b> v{APP_VERSION}<br><br>"
-            "A modern BBS client for LinBPQ/BPQ32 nodes<br>"
-            "via VARA HF, VARA FM, AX.25 packet, and Telnet.<br><br>"
-            "Built with Python + PyQt6.")
+        """Help → About QtC: icon, version + build date, what QtC works
+        with, copyright and license (v1 list #7, wording by Bill 12-14)."""
+        dlg = QDialog(self)
+        dlg.setWindowTitle("About QtC")
+        lay = QVBoxLayout(dlg)
+        row = QHBoxLayout()
+        icon = QLabel()
+        icon.setPixmap(QApplication.windowIcon().pixmap(64, 64))
+        icon.setAlignment(Qt.AlignmentFlag.AlignTop)
+        row.addWidget(icon)
+        text = QLabel(
+            f"<b style='font-size:14pt'>QtC {APP_VERSION}</b>"
+            f"&nbsp;&nbsp;&nbsp;<span style='color:gray'>built {BUILD_DATE}</span>"
+            f"<br><br>{self.ABOUT_TEXT}")
+        text.setTextFormat(Qt.TextFormat.RichText)
+        text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        row.addWidget(text, 1)
+        lay.addLayout(row)
+        btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        btn_qt = btns.addButton("About Qt", QDialogButtonBox.ButtonRole.ActionRole)
+        btn_qt.clicked.connect(lambda: QMessageBox.aboutQt(dlg, "About Qt"))
+        btns.rejected.connect(dlg.reject)
+        lay.addWidget(btns)
+        self._about_dlg = dlg          # for tests
+        dlg.exec()
 
     def _on_shortcuts_help(self):
         """Keyboard cheat sheet (issue #3). Everything here is also a button
@@ -8595,7 +9209,7 @@ class MainWindow(QMainWindow):
             ("Ctrl+R",           "Reply"),
             ("Ctrl+F",           "Search"),
             ("Ctrl+Shift+M",     "Mark all read"),
-            ("Ctrl+Shift+O",     "Send outbox now"),
+            ("Ctrl+Shift+O",     "Send / Receive"),
             ("F1",               "This cheat sheet"),
             ("Ctrl+Q",           "Quit"),
         ]

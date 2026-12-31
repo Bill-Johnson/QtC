@@ -60,7 +60,39 @@ check("terminal input capped at 512", w.terminal.input_line.maxLength() == 512)
 d = M.ComposeDialog(w)
 check("compose To capped at 80", d.to_edit.maxLength() == 80)
 check("compose @BBS capped at 80", d.at_bbs_edit.maxLength() == 80)
-check("compose Subject capped at 128", d.subject_edit.maxLength() == 128)
+
+# LinBPQ keeps 59 bytes of a typed title (user report, 2026-12-27)
+FULL = "Amateur Radio Newsline Report 2565 for Friday, December 25th"
+d.subject_edit.setText(FULL[:58])
+check("58 characters: no note", d.subject_note.isHidden())
+d.subject_edit.setText(FULL)
+check("60 characters stop at 59", d.get_values()["subject"] == FULL[:59])
+check("full box says so", not d.subject_note.isHidden())
+d.subject_edit.setText("short")
+check("note goes away again", d.subject_note.isHidden())
+d.subject_edit.setText("é" * 40)
+check("accented letters count as two", d.subject_edit.text() == "é" * 29)
+check("trimmed accents show the note", not d.subject_note.isHidden())
+r = M.ComposeDialog(w, reply_to={"from_call": "N0CALL", "subject": FULL[:59],
+                                 "body": "x"})
+check("Re: on a full subject fits", r.get_values()["subject"] == "Re: " + FULL[:55])
+r.close()
+
+# A row queued by an older version: sent trimmed, and Sent shows the same.
+class Bbs(Nagger):
+    def read_until(self, prompt, timeout=None):
+        return ("Enter Message Text (end with /ex or ctrl/z)\r\n"
+                if self.sent[-1] != "/EX" else "Message: 12 Bid: 12_X Size: 3\r\nde N0CALL-1>")
+    def read_until_any(self, prompts, timeout=None):
+        return ("Enter Title (only):\r\n", "itle")
+t = Bbs()
+s = bs.BBSSession(t, "N0CALL")
+s.log_cb = lambda *_: None
+s.send_message("ARNR", FULL, "hi", "B", "WW")
+check("BBS is sent 59", t.sent[1] == FULL[:59], t.sent)
+w.db.queue_outgoing("ARNR", FULL, "hi", "B")
+w.db.mark_sent(w.db.get_pending_outbox()[-1]["id"])
+check("Sent shows the same 59", w.db.get_sent()[0]["subject"] == FULL[:59])
 d.close()
 w.close()
 

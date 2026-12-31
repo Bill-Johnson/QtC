@@ -4,7 +4,7 @@
 #   or:  powershell -ExecutionPolicy Bypass -File install.ps1
 
 $ErrorActionPreference = "Stop"
-$VERSION = "0.16.2-beta"
+$VERSION = "1.0.0"
 $INSTALL_DIR = "$env:APPDATA\qtc"
 $BACKUP_CONFIG = "$env:USERPROFILE\qtc_config_backup.json"
 $BACKUP_DB     = "$env:USERPROFILE\qtc_messages_backup.db"
@@ -161,6 +161,10 @@ if (Test-Path "VERSION") {
 }
 if (Test-Path "LICENSE") {
     Copy-Item "LICENSE" "$INSTALL_DIR\LICENSE" -Force
+}
+# PDF copy of the User Manual (Help -> User Manual), when the release has one.
+if (Test-Path "QtC-User-Manual.pdf") {
+    Copy-Item "QtC-User-Manual.pdf" "$INSTALL_DIR\QtC-User-Manual.pdf" -Force
 }
 Write-Host "  Files installed." -ForegroundColor Green
 

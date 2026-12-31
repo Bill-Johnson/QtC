@@ -127,6 +127,7 @@ class LCSession:
         self.transport = types.SimpleNamespace(
             flush_input=lambda: None, set_terminal_mode=lambda on: None)
     def connect_and_login(self): calls.append("login"); return self.ok
+    def abandon_login(self):     calls.append("abandon")
     def list_categories(self):   calls.append("lc"); return [("ALL", 3), ("WX", 1)]
     def check_mail(self, **k):   calls.append("lm"); raise AssertionError("LM sent")
     def set_page_length(self, n): calls.append("op"); return "confirmed"
@@ -169,7 +170,8 @@ check("cancelled: no categories", got["ready"] == [])
 calls.clear()
 w, got = worker(LCSession(ok=False))
 w._run_connect_lc()
-check("login failure: error, no LC", calls == ["login"] and got["err"], (calls, got["err"]))
+check("login failure: error, no LC, link closed (2026-12-19)",
+      calls == ["login", "abandon"] and got["err"], (calls, got["err"]))
 
 # ── C1b. LC with no full answer keeps the saved list (R1 2026-12-06) ─
 class LCNoAnswer(LCSession):
@@ -221,6 +223,8 @@ def stand_in(connected=False, home_ok=True, btn_enabled=True,
     s.config = {"user": {"home_bbs": home}}
     s._lc_refresh = None
     s._lc_only_pending = False
+    s._lc_only_session = False
+    s._signing_off = False
     s._logged_in = connected
     s.lc_sent = []
     s.worker = (types.SimpleNamespace(
@@ -298,6 +302,54 @@ s = stand_in(connected=True)
 s._lc_refresh = {"on_fail": None}
 o = run(s)
 check("second press while running: refused", o["fail"] and "already" in o["fail"][0], o)
+
+# v1 #1 (2026-12-06, G7): Refresh now pressed in the ~3 s between LC done
+# and the hang-up queued an LC that ran after the link was gone.
+s = stand_in(connected=True)
+s._lc_only_session = True          # Refresh now's own link, LC finished
+o = run(s)
+check("v1#1 press during Refresh now's hang-up: refused, no LC queued",
+      o["fail"] and "hanging up" in o["fail"][0] and not s.lc_sent, o)
+s = stand_in(connected=True)
+s._signing_off = True              # any session hanging up
+o = run(s)
+check("v1#1 press while any session hangs up: refused, no LC queued",
+      o["fail"] and "hanging up" in o["fail"][0] and not s.lc_sent, o)
+check("v1#1 …and the refusal leaves no refresh marked running",
+      s._lc_refresh is None)
+
+# The flags are set where the hang-up starts and cleared when it ends.
+def flag_host():
+    h = types.SimpleNamespace(_signing_off=False, _lc_only_session=False,
+                              _logged_in=True, _mc_session_owned=False,
+                              _login_only_connect=False)
+    h.worker = types.SimpleNamespace(session=object(),
+                                     do_disconnect=lambda: None,
+                                     cancel_connect=lambda: False)
+    h._set_status = lambda *a, **k: None
+    h._on_disconnect = lambda: None
+    return h
+_qt = mw.QTimer
+mw.QTimer = types.SimpleNamespace(singleShot=lambda ms, f: None)
+h = flag_host()
+mw.MainWindow._auto_disconnect_if_done(h)
+check("v1#1 auto hang-up sets signing-off before its 800 ms wait",
+      h._signing_off is True)
+mw.QTimer = _qt
+h = flag_host()
+mw.MainWindow._on_disconnect(h)
+check("v1#1 Disconnect sets signing-off", h._signing_off is True)
+h = flag_host(); h._logged_in = False
+h.worker.cancel_connect = lambda: True
+mw.MainWindow._on_disconnect(h)
+check("v1#1 cancelling a connect is not a sign-off",
+      h._signing_off is False)
+src = open(mw.__file__, encoding="utf-8").read()
+for fn in ("def _on_disconnected(self):", "def _on_error(self, msg: str):"):
+    body = src.split(fn, 1)[1].split("\n    def ", 1)[0]
+    check(f"v1#1 {fn.split('(')[0][4:]} clears both flags",
+          "self._lc_only_session = False" in body
+          and "self._signing_off     = False" in body)
 
 # ── D. Drafts / Outbox time column (2026-11-29) ─────────────────────
 print("D. short local time")

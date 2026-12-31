@@ -522,7 +522,7 @@ check("ENQ timeout logs the YAPP diag line",
           and "reader alive True" in m for m in logs), logs)
 
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                       "..", "main_window.py")).read()
+                       "..", "main_window.py"), encoding="utf-8").read()
 check("Terminal says it is waiting for the BBS's answer",
       "— waiting for its " in src and "the BBS says why not" in src)
 

@@ -7,7 +7,7 @@ port with a throwaway XDG_DATA_HOME; nothing connects to a BBS.
 """
 import os, sys, json, socket, tempfile, threading, time, stat
 sandbox = tempfile.mkdtemp(prefix="qtc-api-")
-os.environ["XDG_DATA_HOME"] = sandbox
+os.environ["XDG_DATA_HOME"] = os.environ["APPDATA"] = sandbox
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 

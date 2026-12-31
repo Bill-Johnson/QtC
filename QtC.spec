@@ -6,7 +6,7 @@
 # Since 0.16.0 this spec is the same on every branch (main, dev, windows).
 #
 # Output: dist\QtC\QtC.exe  (one-folder build)
-# Zip dist\QtC\ and upload as QtC-X.Y.Z-beta-windows.zip to GitHub Releases.
+# Zip dist\QtC\ and upload as QtC-X.Y.Z-windows.zip to GitHub Releases.
 
 import sys
 import importlib.util
@@ -40,7 +40,12 @@ a = Analysis(
         ('qtc_splash.png', '.'),
         # Version history — the changelog lives here now, not in the READMEs
         ('VERSION', '.'),
-    ],
+    ] + (
+        # PDF copy of the User Manual (Help -> User Manual), once the
+        # release has one. Optional so builds before v1 still work.
+        [('QtC-User-Manual.pdf', '.')]
+        if __import__('os').path.isfile('QtC-User-Manual.pdf') else []
+    ),
     hiddenimports=[
         # pyserial is imported lazily inside ptt.py functions — must be explicit
         'serial',

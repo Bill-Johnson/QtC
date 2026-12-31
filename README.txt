@@ -1,16 +1,67 @@
 QtC — BBS Client for Amateur Radio
-v0.16.2-beta · Linux · Windows 11 · Raspberry Pi
+v1.0.0 · Linux · Windows 11 · Raspberry Pi
 
   NOTE: QTC — Q-code for "I have messages for you."
 
 QtC is a modern desktop BBS client for amateur radio operators.
 It connects to LinBPQ / BPQ32 nodes via VARA HF, VARA FM, AX.25 packet
 (through Direwolf or UZ7HO SoundModem / QtSoundModem), Telnet, and the
-experimental open-source modems Data2G, Mercury and VardeFM. It handles
+emerging open-source modems Data2G, Mercury and VardeFM. It handles
 mail download, bulletin subscriptions, compose, send, address book, and a
 clean three-pane GUI.
 
 Developed by Bill Johnson KC9MTP — Valparaiso, Indiana.
+
+New in 1.0
+- User Manual: 18 chapters and six appendices with screenshots, starting
+  from what a BBS is. A PDF comes with QtC (Help -> User Manual), and
+  the latest is on the wiki: https://github.com/Bill-Johnson/QtC/wiki
+- Help menu: User Manual, What's New, Report a Problem, and a refreshed
+  About box
+- Bulletins: the first connect to your Home BBS lists its categories,
+  even with "Check for new bulletins on connect" off (nothing
+  downloads). The list is re-checked every 10 days instead of 30.
+  Bulletins come only from the Home BBS; with no Home BBS set there
+  are none. Reset bulletin check state now works when the BBS entry
+  has an SSID (the usual case), and Mark All Read in a bulletin folder
+  marks the bulletins, not your Inbox
+- Status bar shows link speed and S/N during VARA HF / FM and Data2G
+  sessions (it never worked before)
+- PTT: the maximum-transmit safety release now covers COM-port PTT too,
+  at 35 s for every kind of PTT; a saved PTT port that isn't plugged in
+  is kept instead of being switched or blanked
+- Login: Cancel stops a login at once, a failed login closes the radio
+  link, and QtC tells you when the far end connects but never answers
+- Windows: no more 4-8 s freeze at start-up and on Settings -> OK while
+  VARA is closed
+- Mail-Call: a run always uses its BBS exactly as saved, and checks that
+  BBS's own modem for a busy frequency before calling. The toolbar goes
+  back to where you left it, clicking Connect between tries starts your
+  own session, and two entries for the same BBS on one modem can be told
+  apart
+- Search marks every match in the message in the same color; Get File
+  via YAPP remembers the last folder
+- Reply on bulletins (button, R, Ctrl+R): a personal message to the
+  bulletin's sender, like SR on the BBS, with nothing quoted
+- Subject stops at 59 characters, all the BBS keeps of a typed title;
+  longer ones used to lose their end without a word
+- First visit to a BBS over Telnet no longer stalls after your name; QtC
+  sends your QTH, zip and Home BBS (the ones filled in) when the BBS
+  offers those commands, over radio too
+- Telnet says when the username or password was refused, in Terminal
+  view too, and Send / Receive waits until you are logged in. A changed
+  password kept in the system keyring now always replaces the old one
+- Settings → OK keeps the BBS you had picked in the toolbar
+- Tab onto the message list highlights the top message, so you can see
+  where you are
+- Terminal view shows the BBS's opening lines on radio connects made
+  from Mail view
+- Outbox: with two messages to the same callsign waiting, a failed first
+  send no longer gets the wrong one marked as sent
+- Refresh now no longer errors when pressed while a session is hanging
+  up; the Sent folder never shows rows as new; the folder pane fits its
+  longest label
+- SECURITY.md: how to report a security problem privately
 
 Fixed in 0.16.2
 - BBSes with a plain ">" prompt (no "de CALL>") whose Telnet ends lines
@@ -34,7 +85,7 @@ New in 0.16.0
 - Telnet logins per BBS, with an optional system keyring for the passwords
 - CAT PTT for VARA through flrig or Hamlib rigctld — for radios keyed
   over CAT (X6100, IC-705 ...)
-- Experimental modems — Data2G, Mercury and VardeFM, right beside VARA in
+- Emerging modems — Data2G, Mercury and VardeFM, right beside VARA in
   the Mode list
 - Remembered window sizes, one copy of QtC at a time, and a round of
   security fixes
@@ -61,7 +112,7 @@ Transports
   unencrypted, so use a password you don't use anywhere else. Passwords
   are kept in QtC's settings file (readable only by your account), or in
   the system keyring if you turn that on in Settings > App
-- Experimental modems — Data2G, Mercury and VardeFM, open-source modems
+- Emerging modems — Data2G, Mercury and VardeFM, open-source modems
   that use VARA's control scheme, so each is simply another choice in
   the Mode and Transport drop-downs, always listed beside VARA (no
   switch to turn on). Each BBS entry keeps its own modem,
@@ -77,7 +128,7 @@ Transports
 - PTT — RTS or DTR via serial port, with both lines set low before QtC
   opens the port, so opening it does not key the radio; defensive
   flow-control flags for Digirig / CP2105 setups. This is mainly for
-  VARA HF / FM, which leave keying to the client. The experimental
+  VARA HF / FM, which leave keying to the client. The emerging
   modems key the radio themselves but can use QtC's PTT instead if you
   prefer. Packet modems always key the radio themselves
 - CAT PTT — for radios keyed over CAT (Xiegu X6100, IC-705
@@ -85,7 +136,7 @@ Transports
   rigctld to key the radio when the modem sends PTT ON / OFF. The CAT port
   stays with flrig, so no second serial port is needed. QtC checks the
   radio really unkeyed, and releases PTT itself if it is ever keyed for
-  more than 30 seconds without a PTT OFF. See "CAT PTT Setup" below
+  more than 35 seconds without a PTT OFF. See "CAT PTT Setup" below
 
 Mail
 - Bounded mail check — every listing is limited by something you
@@ -119,7 +170,7 @@ Bulletins
 - Subscribe by category (SITREP, EWN, WX, BDN, ...); browse in the
   folder tree
 - Category list straight from the BBS — QtC runs the node's LC command on
-  your first Home BBS connect and every 30 days after, and shows every
+  your first Home BBS connect and every 10 days after, and shows every
   category it carries, with message counts, as a checkable list; pick
   subscriptions from what the BBS actually offers instead of typing names
   blind. "Refresh now" updates it on demand: it connects to your Home
@@ -232,26 +283,26 @@ Requirements
   Hamlib rigctld running
 - For packet: Direwolf, UZ7HO SoundModem (Windows) or QtSoundModem
   (Linux / Pi)
-- For the experimental modems: Data2G, Mercury or VardeFM, built from
-  each project's source (see dev_notes.txt)
+- For the emerging modems: Data2G, Mercury or VardeFM, from
+  each project's GitHub page (see dev_notes.txt)
 - USB Soundcard — Signalink, Rigblaster, Digirig
 
 ------------------------------------------------------------------------
 
-Installation
+Installation (release builds)
 
 Raspberry Pi 4 / 5 (Raspberry Pi OS Bookworm)
 
   Use the 64-bit Raspberry Pi OS. On 32-bit Raspberry Pi OS, PyQt6 is
-  only available as the older apt package (6.4), and QtC 0.16.0 has not
+  only available as the older apt package (6.4), and QtC has not
   been tested on it. Not sure which you have? "dpkg --print-architecture"
   prints arm64 on 64-bit and armhf on 32-bit ("uname -m" alone can say
-  aarch64 on either). QtC 0.16.0 has not been tested on a Pi yet —
+  aarch64 on either). QtC has not been tested on a Pi yet —
   reports are welcome.
 
   sudo apt install python3-pyqt6 python3-pyserial python3-keyring
-  tar -xzf QtC-<version>-beta.tar.gz
-  cd QtC-<version>-beta
+  tar -xzf QtC-<version>.tar.gz
+  cd QtC-<version>
   ./install.sh
 
 If ./install.sh reports "Permission denied" (or sudo ./install.sh says
@@ -276,8 +327,8 @@ Pi notes:
 
 Linux (Fedora / Ubuntu / Debian)
 
-  tar -xzf QtC-<version>-beta.tar.gz
-  cd QtC-<version>-beta
+  tar -xzf QtC-<version>.tar.gz
+  cd QtC-<version>
   ./install.sh
 
 If ./install.sh reports "Permission denied" (or sudo ./install.sh says
@@ -308,12 +359,12 @@ QtC ships as a standalone exe — no Python required.
 
 Step 1 — Download
 
-  From the Releases page, download QtC-<version>-beta-windows.zip:
+  From the Releases page, download QtC-<version>-windows.zip:
   https://github.com/Bill-Johnson/QtC/releases
 
 Step 2 — Extract
 
-  Right-click QtC-<version>-beta-windows.zip -> Extract All
+  Right-click QtC-<version>-windows.zip -> Extract All
   Result: a QtC\ folder containing QtC.exe and supporting files.
 
 Step 3 — Run
@@ -338,27 +389,12 @@ Running from source (advanced):
 
 ------------------------------------------------------------------------
 
-Trying the development branch
-
-New features land on the dev branch first, for testers. There are no
-downloads for -dev builds. To be safe, run it from a git clone with its
-own data folder, so your real mail is not touched:
-
-  git clone -b dev https://github.com/Bill-Johnson/QtC.git ~/QtC-dev
-  cd ~/QtC-dev
-  XDG_DATA_HOME=~/qtc-dev-data python3 main_window.py
-
-The dev branch README has the Windows (PowerShell) version and more:
-https://github.com/Bill-Johnson/QtC/tree/dev
-
-------------------------------------------------------------------------
-
 First-Time Setup
 
 1. Open File -> Settings -> My Station
    Enter callsign, name, QTH, and Home BBS
 2. Go to the BBS List tab — add your BBS with its transport (VARA HF,
-   VARA FM, Direwolf, (Qt)SoundModem, Telnet, or an experimental modem).
+   VARA FM, Direwolf, (Qt)SoundModem, Telnet, or an emerging modem).
    A Telnet BBS gets its username and password here. Each entry also has
    a Page limit (OP): keep it around 20 on slow HF, raise it (or 0 for
    off) on fast links
@@ -392,7 +428,7 @@ VARA Setup
 
 CAT PTT Setup
 
-For VARA HF / FM with a radio that is keyed over CAT. The experimental
+For VARA HF / FM with a radio that is keyed over CAT. The emerging
 modems key the radio themselves, but can use this too if you prefer.
 Packet modems always key the radio themselves.
 
@@ -417,7 +453,7 @@ Hamlib rigctld:
 - Keying over CAT takes about 0.2 s through flrig (RTS is instant).
   VARA handled that fine on the air
 - Safety: QtC checks that the radio really unkeyed, and warns you if it
-  did not. If the radio is keyed for more than 30 seconds without a
+  did not. If the radio is keyed for more than 35 seconds without a
   PTT OFF from VARA, QtC releases it and tells you
 
 ------------------------------------------------------------------------
@@ -442,7 +478,7 @@ Packet Setup (Direwolf / SoundModem)
 
 ------------------------------------------------------------------------
 
-Experimental Modems Setup (Data2G, Mercury, VardeFM)
+Emerging Modems Setup (Data2G, Mercury, VardeFM)
 
 1. Settings -> BBS List -> Add/Edit — pick Data2G, Mercury or VardeFM
    from the Transport drop-down; Host 127.0.0.1 (or the computer
@@ -497,7 +533,7 @@ Source Files
                     dialogs, Mail-Call scheduler
   bbs_session.py  — BBS login, mail check, message download / send,
                     YAPP file transfer
-  transport.py    — VARA HF / FM and the experimental modems, AGW packet
+  transport.py    — VARA HF / FM and the emerging modems, AGW packet
                     (Direwolf / SoundModem), and Telnet transports
                     (single-reader pattern)
   ptt.py          — PTT control via serial RTS/DTR, or CAT via flrig /
@@ -511,17 +547,17 @@ Source Files
 
 ------------------------------------------------------------------------
 
-Known Limitations (Beta)
+Known Limitations
 
 - No frequency control yet — set the frequency on your radio by hand
   (CAT is used for PTT only; tuning the radio to each BBS's frequency is
   planned)
-- Experimental modems: Data2G and Mercury have passed full mail sessions
+- Emerging modems: Data2G and Mercury have passed full mail sessions
   on HF, and VardeFM on FM. Modem73 is not supported (no connected mode
   yet)
 - CAT PTT: flrig tested on the air on Windows 11 and Linux, rigctld on
   Linux (Xiegu X6100). Other radios — reports welcome
-- Raspberry Pi: 0.16.0 not yet tested on a Pi; use 64-bit Raspberry Pi OS
+- Raspberry Pi: not yet tested on a Pi; use 64-bit Raspberry Pi OS
 - YAPP upload not yet implemented (download only)
 - YAPP over Telnet is unreliable — use an RF modem for file transfer
 - A YAPP file download cannot be stopped once it has started

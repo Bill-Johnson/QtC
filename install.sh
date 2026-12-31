@@ -76,6 +76,10 @@ install_app_files() {
     if [ -f "$SCRIPT_DIR/VERSION" ]; then
         cp "$SCRIPT_DIR/VERSION" "$INSTALL_DIR/"
     fi
+    # PDF copy of the User Manual (Help → User Manual), when the release has one.
+    if [ -f "$SCRIPT_DIR/QtC-User-Manual.pdf" ]; then
+        cp "$SCRIPT_DIR/QtC-User-Manual.pdf" "$INSTALL_DIR/"
+    fi
     if [ -f "$SCRIPT_DIR/LICENSE" ]; then
         cp "$SCRIPT_DIR/LICENSE" "$INSTALL_DIR/"
     fi

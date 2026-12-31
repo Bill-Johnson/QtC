@@ -88,7 +88,7 @@ if os.name == "posix":
     M.save_config(good); M.save_config(good2)
     check("saved config is 0600", mode(M._CONFIG_PATH) == 0o600, oct(mode(M._CONFIG_PATH)))
     check("config.json.bak is 0600", mode(M._CONFIG_BAK) == 0o600, oct(mode(M._CONFIG_BAK)))
-    os.environ["XDG_DATA_HOME"] = d6
+    os.environ["XDG_DATA_HOME"] = os.environ["APPDATA"] = d6
     os.chmod(d6, 0o755)
     app_dir = M._get_app_dir()
     check("app dir is 0700", mode(app_dir) == 0o700, oct(mode(app_dir)))

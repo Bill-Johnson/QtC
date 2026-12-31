@@ -27,6 +27,20 @@ if (Test-Path "$INSTALL_DIR\data\messages.db") {
     Write-Host "  Database saved to $BACKUP_DB  (inbox, address book, sent)"
 }
 
+# Files downloaded from BBSes. If they can't be moved, stop: the next
+# step deletes the folder they are in.
+$BACKUP_DL = "$env:USERPROFILE\qtc_downloads_backup"
+if (Test-Path $BACKUP_DL) { $BACKUP_DL += "-" + (Get-Date -Format "yyyyMMdd-HHmmss") }
+if (Get-ChildItem "$INSTALL_DIR\downloads" -Force -ErrorAction SilentlyContinue) {
+    try { Move-Item "$INSTALL_DIR\downloads" $BACKUP_DL -ErrorAction Stop }
+    catch {
+        Write-Host "  Could not save your downloads folder. Nothing was removed." -ForegroundColor Red
+        Read-Host "Press Enter to exit"
+        exit 1
+    }
+    Write-Host "  Downloads saved to $BACKUP_DL"
+}
+
 # Remove install directory
 if (Test-Path $INSTALL_DIR) {
     Remove-Item $INSTALL_DIR -Recurse -Force
