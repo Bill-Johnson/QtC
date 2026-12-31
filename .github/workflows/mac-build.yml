@@ -1,0 +1,157 @@
+# QtC — macOS tests and test build
+# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+#
+# Runs the offline tests and builds QtC.app on GitHub's own Macs, one Apple
+# Silicon and one Intel. The zips are for testing only, not release downloads:
+# they are not notarized and do not include the User Manual PDF.
+#
+# This can't test a radio, PTT, sound or a real modem. That takes a real Mac.
+#
+# Safety: no secrets, a read-only token, and actions pinned to exact commits.
+# Runs for pull requests from outside contributors wait for Bill's approval.
+
+name: macOS build
+
+on:
+  push:
+    branches: [dev]
+    paths-ignore: ['docs/**', 'screenshots/**', '**.md']
+  pull_request:
+    branches: [dev]
+    paths-ignore: ['docs/**', 'screenshots/**', '**.md']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Offline tests (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Apple Silicon, runner: macos-15}
+          - {name: Intel, runner: macos-15-intel}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install what QtC needs
+        run: python -m pip install -r requirements.txt pillow
+      - name: Run every offline test, three at a time
+        run: |
+          mkdir -p "$RUNNER_TEMP/logs"
+          export LOGS="$RUNNER_TEMP/logs"
+          ls tests/test_*.py | xargs -n 1 basename | xargs -P 3 -n 1 sh -c '
+            python tests/run_all.py -v "$1" > "$LOGS/$1.log" 2>&1 || touch "$LOGS/$1.failed"
+          ' _
+          total=$(ls tests/test_*.py | wc -l | tr -d ' ')
+          ran=$(find "$LOGS" -name '*.log' | wc -l | tr -d ' ')
+          failed=$(find "$LOGS" -name '*.failed' | wc -l | tr -d ' ')
+          for f in "$LOGS"/*.failed; do
+            [ -e "$f" ] || continue
+            echo "::group::FAILED: $(basename "$f" .failed)"
+            cat "${f%.failed}.log"
+            echo "::endgroup::"
+          done
+          echo "$ran of $total test files ran, $failed failed"
+          [ "$ran" = "$total" ] && [ "$failed" = 0 ]
+
+  build:
+    name: Build QtC.app (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Apple Silicon, runner: macos-15, arch: arm64}
+          - {name: Intel, runner: macos-15-intel, arch: x86_64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look for the Mac build recipe
+        id: recipe
+        run: |
+          if [ -f QtC_mac.spec ]; then
+            echo "found=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No QtC_mac.spec here yet, so there is nothing to build."
+          fi
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.recipe.outputs.found == 'yes'
+        with:
+          python-version: '3.13'
+      - name: Build
+        if: steps.recipe.outputs.found == 'yes'
+        run: |
+          python -m pip install -r requirements.txt pillow pyinstaller
+          python make_splash.py
+          python -m PyInstaller --clean --noconfirm QtC_mac.spec
+      - name: Zip
+        if: steps.recipe.outputs.found == 'yes'
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          version=$(sed -n 's/^APP_VERSION = "\([^"]*\)".*/\1/p' main_window.py)
+          [ -n "$version" ]
+          mkdir out
+          zip="QtC-$version-macos-$ARCH-TEST.zip"
+          ditto -c -k --sequesterRsrc --keepParent dist/QtC.app "out/$zip"
+          (cd out && shasum -a 256 "$zip" | tee "$zip.sha256")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.recipe.outputs.found == 'yes'
+        with:
+          name: QtC-macos-${{ matrix.arch }}-TEST
+          path: out/
+          if-no-files-found: error
+          retention-days: 14
+      # The checks use the app from the zip, which is what a tester gets.
+      - name: Check the processor type and signature
+        if: steps.recipe.outputs.found == 'yes'
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir unzipped
+          ditto -x -k out/*.zip unzipped
+          lipo -archs unzipped/QtC.app/Contents/MacOS/QtC | grep -qw "$ARCH"
+          codesign --verify --deep --strict --verbose=2 unzipped/QtC.app
+      - name: Start the app and see that it stays up
+        if: steps.recipe.outputs.found == 'yes'
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/qtc-data"
+          mkdir -p "$XDG_DATA_HOME"
+          log="$RUNNER_TEMP/qtc.log"
+          unzipped/QtC.app/Contents/MacOS/QtC > "$log" 2>&1 &
+          pid=$!
+          sleep 25
+          if kill -0 "$pid" 2>/dev/null; then up=yes; else up=no; fi
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          cat "$log"
+          echo "Still running after 25 seconds: $up"
+          [ "$up" = yes ]
+          if grep -q Traceback "$log"; then
+            echo "::error::QtC started but logged a Python error"
+            exit 1
+          fi
+      - name: Check the version macOS shows
+        if: steps.recipe.outputs.found == 'yes'
+        run: |
+          want=$(sed -n 's/^APP_VERSION = "\([0-9.]*\).*/\1/p' main_window.py)
+          got=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' unzipped/QtC.app/Contents/Info.plist)
+          echo "QtC $want, app bundle says $got"
+          case "$got" in
+            "$want"|"$want"-*) ;;
+            *) echo "::error::QtC_mac.spec does not set the app version"; exit 1 ;;
+          esac
