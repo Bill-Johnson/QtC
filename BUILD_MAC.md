@@ -145,11 +145,11 @@ PyInstaller's ad-hoc signature, needed so the Mach-O loads at all on
 Apple Silicon). That's fine for local use and for sharing with other QtC
 testers, but see Gatekeeper note in Step 8.
 
-Note: this builds for **whatever Mac runs the build** — arm64 (Apple
-Silicon) on a current Mac. There's no cross-build to Intel from here; an
-Intel release needs an actual Intel Mac (or `python.org`'s universal2
-Python plus universal2 wheels of every dependency, which Homebrew's
-single-arch Python doesn't give you).
+Note: this builds for **the kind of Mac that runs the build**: Apple
+Silicon (`arm64`) or Intel (`x86_64`). The steps are the same on both, but
+one Mac doesn't make the other's app. GitHub builds and tests both, each on
+its own kind of Mac (`.github/workflows/mac-build.yml`), so you don't need
+to own both.
 
 ---
 
@@ -157,10 +157,11 @@ single-arch Python doesn't give you).
 
 **Be at:** `~/Build/QtC/`
 ```
-ditto -c -k --sequesterRsrc --keepParent dist/QtC.app dist/QtC-X.Y.Z-macos.zip
+ditto -c -k --sequesterRsrc --keepParent dist/QtC.app "dist/QtC-X.Y.Z-macos-$(uname -m).zip"
 ```
 
-Use the version being built in place of `X.Y.Z`. **Use `ditto`, not the
+Use the version being built in place of `X.Y.Z`. `$(uname -m)` fills in
+`arm64` on Apple Silicon or `x86_64` on Intel. **Use `ditto`, not the
 Finder's "Compress" or `zip`** — `ditto` preserves the `.app` bundle's
 resource forks and ad-hoc signature; a plain `zip` can silently break the
 signature and give an "app is damaged" Gatekeeper error on another Mac.
@@ -205,8 +206,8 @@ Verify:
       (confirm once more with Touch ID or your password). On **macOS 14
       and earlier**, right-click the app → **Open** still works.
 
-Upload `~/Build/QtC/dist/QtC-X.Y.Z-macos.zip` to the existing GitHub
-Release as another asset. Do not create a separate release.
+Upload the `arm64` and `x86_64` zips to the existing GitHub Release as
+separate assets. Do not create a separate release.
 
 ---
 

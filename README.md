@@ -412,17 +412,25 @@ Linux/Mac `.tar.gz` release. Requires Python 3.10+, PyQt6, and pyserial.
 
 ### macOS
 
-QtC ships as a standalone app — **no Python required**. Built for **Apple Silicon
-(arm64)** only; Intel Macs should run from source (below).
+QtC ships as a standalone app — **no Python required**. There is one download for
+**Apple Silicon** Macs and one for **Intel** Macs.
 
 #### Step 1 — Download
 
 From the [Releases page](https://github.com/Bill-Johnson/QtC/releases), download
-`QtC-<version>-macos.zip`.
+the zip for your Mac:
+
+| Your Mac | Download |
+|---|---|
+| Apple Silicon (M1 or newer) | `QtC-<version>-macos-arm64.zip` |
+| Intel | `QtC-<version>-macos-x86_64.zip` |
+
+Not sure which you have? Open the Apple menu → **About This Mac**. An Apple Silicon Mac
+shows **Chip: Apple M…**; an Intel Mac shows **Processor: … Intel …**.
 
 #### Step 2 — Extract
 
-Double-click `QtC-<version>-macos.zip` in Finder.
+Double-click the zip in Finder.
 Result: `QtC.app`.
 
 #### Step 3 — Run
@@ -576,7 +584,7 @@ sqlite3 ~/.local/share/qtc/data/messages.db "DELETE FROM bulletin_tombstones; DE
 - YAPP **upload** not yet implemented (download only)
 - YAPP over **Telnet** is unreliable — use an RF modem for file transfer
 - A YAPP file download cannot be stopped once it has started
-- Windows exe and macOS app available as separate release assets — no Python required (see releases page). The macOS build is Apple Silicon (arm64) only and is not notarized — see the macOS install section above for the Gatekeeper steps
+- Windows exe and macOS app available as separate release assets — no Python required (see releases page). The macOS app comes in separate Apple Silicon and Intel downloads and is not notarized — see the macOS install section above for the Gatekeeper steps
 - `install.ps1` remains available for users who prefer running from source
 
 ---

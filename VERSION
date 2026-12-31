@@ -15,6 +15,12 @@ WHAT THIS IS
   README.md); there are no release downloads for -dev builds. It is
   1.0.0 plus the changes below.
 
+NEW
+  - macOS: QtC can be built as a Mac app (QtC.app), for Apple Silicon
+    and Intel Macs. See BUILD_MAC.md. Contributed by K1PDX (pull request
+    #11). Radio, PTT and modem use on a Mac still needs more testing.
+    The Mac download starts with the 1.1 release.
+
 FIXED
   - make_splash.py: the "QtC" lettering in the splash and icon is full
     size on computers without the usual Linux or Windows fonts, such as

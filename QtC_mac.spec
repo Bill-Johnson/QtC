@@ -152,7 +152,7 @@ exe = EXE(
     # single-arch Homebrew Python makes a single-arch exe. 'universal2'
     # needs PyInstaller run under a universal2 Python (python.org
     # installer, not Homebrew) with every dependency available as
-    # universal2 too. Release builds are arm64 (Apple Silicon) only.
+    # universal2 too. Apple Silicon and Intel are built separately.
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,

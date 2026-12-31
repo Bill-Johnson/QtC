@@ -9,7 +9,7 @@ B5 existing entries untouched
 Builds the shipping widget classes rather than eyeballing screenshots, so
 it can be re-run after any change.
 """
-import os, sys, json
+import os, sys
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))   # the QtC/ directory
@@ -118,34 +118,45 @@ check("B4 VARA row still shows Freq/BW and dashes Host/Port",
       f"got {vara}")
 
 # ════ B5 — existing entries untouched ═══════════════════════════════
-_cfg_path = os.path.expanduser("~/.local/share/qtc/config.json")
-if not os.path.exists(_cfg_path):
-    # B5 checks real saved entries. Without a config there is nothing to
-    # check, so say so rather than failing — this harness has to run on any
-    # machine, not just the one QtC is configured on.
-    print("SKIP  B5 — no config.json on this machine")
-    print(f"\n{24 - fails - 3}/{24 - 3} passed (B5 skipped)")
-    sys.exit(1 if fails else 0)
-cfg = json.load(open(_cfg_path))
-old = [e for e in cfg.get("bbs_list", [])
-       if e.get("transport") in ("vara_hf", "vara_fm", "telnet")]
-check("B5 his real config still has the pre-AGW entries", len(old) >= 3,
-      f"found {len(old)}")
-ok = True
-for e in old:
-    d = D(e)
+# Made-up entries in the shape QtC saved before the packet and newer modems
+# (no agw_*, vara_host, vara_cmd_port or page_limit). This used to read the
+# machine's own config.json, so the result depended on whose machine it was,
+# and with no config the B3 checks below never ran either.
+OLD = [
+    {"name": "HF 500", "callsign": "N0CALL-1", "transport": "vara_hf",
+     "vara_type": "hf", "freq": "7.102", "bw": "500", "host": "",
+     "telnet_port": 8010, "notes": "forty metres"},
+    {"name": "HF 2300", "callsign": "N0CALL-2", "transport": "vara_hf",
+     "vara_type": "hf", "freq": "14.105", "bw": "2300", "host": "",
+     "telnet_port": 8010, "notes": ""},
+    {"name": "FM wide", "callsign": "N0CALL-3", "transport": "vara_fm",
+     "vara_type": "fm", "freq": "145.050", "bw": "WIDE", "host": "",
+     "telnet_port": 8010, "notes": ""},
+    {"name": "Telnet", "callsign": "N0CALL", "transport": "telnet",
+     "vara_type": None, "freq": "", "host": "bbs.example.com",
+     "telnet_port": 8011, "notes": "node first"},
+]
+def reopen(e):
+    d = D(dict(e))
     app.processEvents()
-    back = d.get_entry()
-    for k in ("name", "callsign", "transport", "host", "bw", "freq"):
-        if k in e and str(back.get(k, "")) != str(e.get(k, "")):
-            ok = False
-            print(f"        {e.get('name')}: {k} {e.get(k)!r} -> {back.get(k)!r}")
-check("B5 every VARA/Telnet entry round-trips through the dialog unchanged", ok)
-# Any transport QtC knows counts, including the experimental modems.
-KNOWN = set(mw.VARA_MODEMS) | {k for _, k in D.TRANSPORTS}
-check("B5 no entry silently gained a transport it did not have",
-      all(e.get("transport") in KNOWN for e in cfg.get("bbs_list", [])),
-      f"unknown: {[e.get('transport') for e in cfg.get('bbs_list', []) if e.get('transport') not in KNOWN]}")
+    return d.get_entry()
+
+back = [reopen(e) for e in OLD]
+diffs = [f"{e['name']}: {k} {e[k]!r} -> {b.get(k)!r}"
+         for e, b in zip(OLD, back) for k in e
+         if k != "vara_type" and b.get(k) != e[k]]
+check("B5 every old VARA/Telnet entry round-trips through the dialog unchanged",
+      not diffs, "; ".join(diffs))
+check("B5 old entries get the normal defaults for the newer fields",
+      all(b["agw_port"] == mw.AGW_DEFAULT_PORT and b["agw_radio_port"] == 0
+          and b["vara_host"] == ("127.0.0.1" if b["transport"] in mw.VARA_MODEMS
+                                 else "")
+          for b in back), f"got {back}")
+changed = [(k, got) for k in KEYS
+           if (got := reopen({"name": k, "callsign": "N0CALL",
+                              "transport": k})["transport"]) != k]
+check("B5 every transport QtC offers is still the same one after reopening",
+      not changed, f"changed: {changed}")
 
 # ════ B3 — toolbar Mode dropdown / BW visibility ════════════════════
 # _toolbar_bw_set_for_mode is what decides both, so drive it directly on a
