@@ -20,6 +20,12 @@ FIXED
     size on computers without the usual Linux or Windows fonts, such as
     a Mac. It came out tiny there. Found through pull request #11.
 
+CHANGED
+  - Clearer pop-ups: a connection error, a failed category refresh, a
+    blank callsign, the Mail-Call RF notice and a failed bulletin reset
+    now say what they are about in the text itself. macOS doesn't show
+    the title of a pop-up. Only the wording changed.
+
 DOCUMENTATION
   - CONTRIBUTING.md and a pull request checklist: how to report bugs,
     test, and send changes.

@@ -97,6 +97,23 @@ _YAPP_ABORTED = "__user_aborted__"
 # Config
 # ─────────────────────────────────────────────────────────────────────────────
 
+# macOS never shows a message box's title, so the text of every pop-up has to
+# make sense without it (Mac review, 2026-12-31).
+
+def error_popup_text(msg: str) -> str:
+    """Text of the "Connection Error" pop-up. PTT alerts (stuck key, the
+    maximum-TX release, port not open) use the same pop-up; they are not
+    connection problems and already say what is wrong."""
+    if "PTT" in msg or "unkey the radio" in msg:
+        return msg
+    return f"QtC had a connection problem:\n\n{msg}"
+
+
+def already_running_text(platform: str = sys.platform) -> str:
+    where = "in the Dock" if platform == "darwin" else "on your taskbar"
+    return f"QtC is already running.\n\nLook for its window {where}."
+
+
 def _get_app_dir() -> str:
     """Return the QtC application directory, creating it if needed.
     Linux/Mac: ~/.local/share/qtc   Windows: %APPDATA%\\qtc
@@ -3984,7 +4001,8 @@ class SettingsDialog(_RememberSize, QDialog):
             self._bull_format_last_lc(live_auto.get("last_lc_at")))
         self._bull_reset_refresh_button()
         if msg:
-            QMessageBox.warning(self, "Category refresh", msg)
+            QMessageBox.warning(self, "Category refresh",
+                f"The category list couldn't be refreshed:\n\n{msg}")
 
     def _bull_on_cats_ready(self, categories, _open_dialog):
         """Worker has fetched LC and persisted the cache. Re-render the
@@ -4048,7 +4066,8 @@ class SettingsDialog(_RememberSize, QDialog):
             n_tombs = p.db.clear_bulletin_tombstones_for_bbs(home_bbs)
         except Exception as e:
             QMessageBox.critical(
-                self, "Reset failed", f"Could not clear tombstones:\n{e}")
+                self, "Reset failed",
+                f"The bulletin check state couldn't be reset:\n\n{e}")
             return
         save_config(p.config)
         # Mirror into our snapshot so OK won't re-add the flag
@@ -4915,7 +4934,7 @@ class SettingsDialog(_RememberSize, QDialog):
 
         if not self._cfg["user"]["callsign"]:
             QMessageBox.warning(self, "Missing Field",
-                "Callsign cannot be blank.")
+                "Your callsign is blank. Enter it on the My Station tab.")
             return
 
         problem = self._home_bbs_problem(self._cfg["user"]["home_bbs"])
@@ -5026,8 +5045,8 @@ class SettingsDialog(_RememberSize, QDialog):
                 QMessageBox.warning(self, "Mail-Call !!!",
                     "You have selected an RF (VARA or packet) connection but have not "
                     "accepted the RF responsibility text.\n\n"
-                    "Toggle the Enable checkbox off, then back on, to see "
-                    "the RF responsibility prompt.")
+                    "On the Mail-Call !!! tab, toggle the Enable checkbox off, "
+                    "then back on, to see the RF responsibility prompt.")
                 return
 
         # Persist the chosen connection by composite key + RF acceptance
@@ -7412,7 +7431,8 @@ class MainWindow(QMainWindow):
             # nobody is at the radio to click a popup away.
             self._mc_notify_link_drop(msg)
         else:
-            QMessageBox.critical(self, "Connection Error", msg)
+            QMessageBox.critical(self, "Connection Error",
+                                 error_popup_text(msg))
 
         if self._get_active_bbs_entry().get("transport") in AGW_MODEMS:
             # Packet modems have no TCP listener to reset — the next
@@ -9449,8 +9469,7 @@ def main():
         if _lock.error() == QLockFile.LockError.LockFailedError:
             QMessageBox.information(
                 None, "QtC is already running",
-                "QtC is already running.\n\n"
-                "Look for its window on your taskbar.")
+                already_running_text())
             return 1
         # PermissionError / UnknownError: can't tell — don't block the user.
         print(f"QtC: could not create {_lock.fileName()} "
