@@ -53,14 +53,16 @@ for dark, bg in ((False, "#fde4e4"), (True, "#3a1414")):
 box = w._mc_modem_warning_box("VARA HF", "h:1", "<b>X</b>", "")
 check("callsign is escaped", "<b><b>X</b></b>" not in box.text())
 
+# The text, not windowTitle(): macOS ignores message box titles, so there
+# it is always "" (first run on a Mac, 2026-12-31).
 shown = []
-M.QMessageBox.exec = lambda self: shown.append(self.windowTitle())
+M.QMessageBox.exec = lambda self: shown.append(self.text())
 w._mc_scheduler._validate = lambda: (w.config["bbs_list"][0], None)
 mc = {"enabled": True, "schedule_mode": "twice"}
 w.config["mail_call"] = mc
 w._mc_check_modem_after_save({"enabled": False})
 check("turning Mail-Call on, modem down: shown once",
-      shown == ["Mail-Call: modem not running"])
+      len(shown) == 1 and "VARA HF is not running" in shown[0])
 w._mc_check_modem_after_save(dict(mc))
 check("nothing changed on the tab: stays quiet", len(shown) == 1)
 w._modem_not_running = lambda e: None
