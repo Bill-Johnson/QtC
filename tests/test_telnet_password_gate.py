@@ -100,6 +100,41 @@ check("no login, Terminal: nothing sent, not even the callsign",
       b"".join(got) == b"", got)
 check("no login, Terminal: says to type it",
       any("No login saved" in l for l in logs), logs)
+check("no login, Terminal: still at the login prompt", s.at_login_prompt())
+
+# Terminal view: a refused password is noticed, and nothing may type mail
+# commands at the prompt (Bill, 2026-12-27: `sp N0CALL` went in as one).
+def terminal(script):
+    got = []
+    t = TelnetTransport("127.0.0.1", server(script, got))
+    s = bs.BBSSession(t, "N0CALL", password=SECRET, telnet_user="N0CALL")
+    s._log = lambda *_: None
+    t.set_terminal_mode(True)
+    t0 = time.time(); s.connect_only()
+    return t, s, time.time() - t0
+t, s, took = terminal([(None, "user:"), ("N0CALL", "password:"),
+                       (SECRET, "\r\npassword:"),
+                       ("right-one", "\r\nWelcome\r\nde N0CALL>\r\n")])
+check("Terminal, refused: says so", s.login_error == s.TELNET_LOGIN_REFUSED, s.login_error)
+check("Terminal, refused: still at the prompt", s.at_login_prompt())
+check("Terminal, refused: noticed at once", took < 3, round(took, 1))
+s._send("right-one"); time.sleep(1.0)
+check("Terminal: typed the right one, now logged in", not s.at_login_prompt())
+s.learn_prompt()
+check("Terminal: BBS prompt still picked up", s.PROMPT_BBS == "de N0CALL>", s.PROMPT_BBS)
+t.disconnect()
+t, s, took = terminal([(None, "user:"), ("N0CALL", "password:"),
+                       (SECRET, "\r\nWelcome\r\nde N0CALL>\r\n")])
+time.sleep(0.5)
+check("Terminal, accepted: no error, no block",
+      s.login_error is None and not s.at_login_prompt())
+s.learn_prompt()
+check("Terminal, accepted: BBS prompt picked up", s.PROMPT_BBS == "de N0CALL>")
+t.read_until("N0CALL>", timeout=2)
+check("Terminal, accepted: an empty buffer later is no login prompt",
+      not s.at_login_prompt())
+t.disconnect()
+
 s = bs.BBSSession(TelnetTransport("127.0.0.1", 9), "N0CALL", telnet_user="")
 s._log = lambda *_: None
 check("no login, Mail view: refused before connecting", s.connect_and_login() is False)

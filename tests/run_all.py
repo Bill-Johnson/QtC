@@ -19,12 +19,16 @@ import glob
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def main(argv):
+    # A Windows console is cp1252; a failing harness's output may not fit it.
+    for s in (sys.stdout, sys.stderr):
+        s.reconfigure(encoding="utf-8", errors="replace")
     verbose = "-v" in argv or "--verbose" in argv
     picks = [a for a in argv[1:] if not a.startswith("-")]
 
@@ -45,10 +49,16 @@ def main(argv):
         t0 = time.time()
         # UTF-8 both ways: Windows would otherwise decode the harnesses'
         # output (em dashes, arrows) as cp1252 and crash the runner.
-        env = dict(os.environ, PYTHONIOENCODING="utf-8")
-        proc = subprocess.run([sys.executable, f],
-                              capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", env=env)
+        # A throwaway settings folder on every system, whatever the harness
+        # does itself: one that set only XDG_DATA_HOME overwrote the real
+        # %APPDATA%/qtc/config.json on Windows (2026-12-30).
+        with tempfile.TemporaryDirectory(prefix="qtc-run-",
+                                         ignore_cleanup_errors=True) as box:
+            env = dict(os.environ, PYTHONIOENCODING="utf-8",
+                       XDG_DATA_HOME=box, APPDATA=box)
+            proc = subprocess.run([sys.executable, f],
+                                  capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", env=env)
         dt = time.time() - t0
         ok = proc.returncode == 0
 

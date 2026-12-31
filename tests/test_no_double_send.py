@@ -138,5 +138,37 @@ w.worker = FakeWorker()
 w._on_send_outbox()
 check("the next send goes out", len(w.worker.sends) == 1, w.worker.sends)
 
+# ── 4. two messages to the SAME call: the right row is marked sent ───
+#      (matched by the To call until 2026-12-21: first failed + second
+#      sent = the first was marked sent and lost, the second went twice)
+def two():
+    for r in w.db.get_pending_outbox():
+        w.db.mark_sent(r["id"])
+    for s in ("Twin A", "Twin B"):
+        w.db.queue_outgoing(to_call="N0CALL", subject=s, body="hello", msg_type="P")
+    fresh()
+    w._on_send_outbox()
+
+def waiting():
+    return [r["subject"] for r in w.db.get_pending_outbox()]
+
+two()
+order = [s for _to, s in w.worker.sends]
+w._on_send_result(False, "N0CALL")
+w._on_send_result(True, "N0CALL")
+check("same call, first fails: the failed one stays", waiting() == order[:1], waiting())
+two()
+order = [s for _to, s in w.worker.sends]
+w._on_send_result(True, "N0CALL")
+w._on_send_result(False, "N0CALL")
+check("same call, second fails: the failed one stays", waiting() == order[1:], waiting())
+two()
+w._on_send_result(True, "N0CALL")
+w._on_send_result(True, "N0CALL")
+check("same call, both sent: Outbox empty", waiting() == [], waiting())
+two()
+w._on_disconnected()
+check("drop forgets the batch's rows", not getattr(w, "_send_rows", None))
+
 print("FAILURES:", len(fails))
 sys.exit(1 if fails else 0)

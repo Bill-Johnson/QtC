@@ -54,6 +54,18 @@ def check(name, cond, detail=""):
 
 
 w = M.MainWindow()
+# No real session runs here, but _on_download_done goes on to the bulletin
+# stage, and since v1 #9 (8cc60d6) a first Home BBS connect queues an LC on
+# a 200 ms timer through self.worker. With worker None that timer raised
+# inside a Qt slot and aborted the process, but only when a busy machine
+# let the test run past 200 ms: the "flaky crash" logged 2026-12-14,
+# reproduced 1 in 30 under load 2026-12-19. A stub records the calls.
+queued = []
+w.worker = types.SimpleNamespace(
+    do_list_categories=lambda **k: queued.append("LC"),
+    do_check_bulletins=lambda subs, **k: queued.append("L>"),
+    do_download=lambda *a, **k: queued.append("download"),
+    session=None, quit=lambda: None, wait=lambda ms=0: True)
 w.show()
 app.processEvents()
 t = w.mail_view.msg_table
@@ -136,6 +148,23 @@ t.setCurrentCell(0, 1); app.processEvents()     # read new2
 w._refresh_folder("sent"); app.processEvents()
 check("switching to another folder starts with nothing selected",
       t.currentRow() == -1, f"row {t.currentRow()}")
+
+# ── The delayed LC (v1 #9) fires through the worker, every run ───────
+# Waiting past its 200 ms timer makes the path that used to abort the
+# test on a busy machine run every time instead of by chance.
+import time
+end = time.time() + 0.5
+while time.time() < end:
+    app.processEvents()
+    time.sleep(0.02)
+check("first Home BBS connect queues its LC through the worker",
+      "LC" in queued, repr(queued))
+
+# Close the window before the interpreter tears Qt down, so no widget or
+# timer outlives the QApplication (shutdown order is not guaranteed).
+w.close()
+w.deleteLater()
+app.processEvents()
 
 print(f"\n{total - fails}/{total} passed")
 sys.exit(1 if fails else 0)

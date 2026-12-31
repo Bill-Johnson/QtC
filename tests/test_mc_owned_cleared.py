@@ -36,6 +36,8 @@ def stub(tries, logged_in=False, connect_enabled=False):
     s._logged_in = logged_in
     s.btn_connect = types.SimpleNamespace(isEnabled=lambda: connect_enabled)
     s._mc_retry_timer = types.SimpleNamespace(stop=lambda: None)
+    s._mc_put_toolbar_back = lambda: None
+    s._mc_link_timer = types.SimpleNamespace(stop=lambda: None)
     s._mc_scheduler = types.SimpleNamespace(
         set_status_paused=lambda b: None, refresh=lambda: None)
     s._on_log = s.log.append

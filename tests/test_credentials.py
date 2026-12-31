@@ -155,6 +155,48 @@ C.store_passwords(s4, use_keyring=False)
 check("cleared username -> entry password removed", "password" not in s4["bbs_list"][1])
 check("...and it has no login", C.resolve_telnet_login(s4, s4["bbs_list"][1])[2] == "none")
 
+# ── a keyring holding an old copy that saves don't replace ────────
+# (moved from GNOME Keyring to oo7: a changed password never took, Bill
+# 2026-12-27). Lookups find the oldest copy; a delete removes one.
+class TwoCopies(FakeKR):
+    stuck = False
+    def __init__(self): self.items = [["bbs", "OLD", "migrated"]]
+    def _hits(self, key): return [i for i in self.items if i[0] == key]
+    def get_password(self, svc, key):
+        h = self._hits(key); return h[0][1] if h else None
+    def set_password(self, svc, key, pw):
+        for i in self._hits(key):
+            if i[2] == "ours": i[1] = pw; return
+        self.items.append([key, pw, "ours"])
+    def delete_password(self, svc, key):
+        h = self._hits(key)
+        if self.stuck or not h: raise RuntimeError("no such password")
+        self.items.remove(h[0])
+
+def dup_cfg(kr2, pw):
+    e = {"transport": "telnet", "host": "a.example.com", "telnet_port": 8010,
+         "telnet_user": "n0call", "password": pw, "login_id": "x1"}
+    kr2.items[0][0] = C._key_for("bbs:x1")
+    return {"user": {}, "app": {"keyring_keys": ["bbs:x1"]}, "bbs_list": [e]}
+
+C._backend = k2 = TwoCopies()
+c = dup_cfg(k2, "NEW")
+probs = C.store_passwords(c, use_keyring=True)
+check("old copy in the keyring: the new password is used",
+      probs == [] and C.resolve_telnet_login(c, c["bbs_list"][0])[1] == "NEW", probs)
+check("...and only one copy is left", len(k2.items) == 1, len(k2.items))
+
+C._backend = k2 = TwoCopies()
+c = dup_cfg(k2, "NEW"); k2.items.append([k2.items[0][0], "NEW", "ours"])
+C.store_passwords(c, use_keyring=False)
+check("back to the file: no copy stays behind in the keyring", k2.items == [], len(k2.items))
+
+C._backend = k2 = TwoCopies(); k2.stuck = True
+c = dup_cfg(k2, "NEW")
+probs = C.store_passwords(c, use_keyring=True)
+check("old copy can't be removed: says so, keeps the new one in the file",
+      len(probs) == 1 and C.resolve_telnet_login(c, c["bbs_list"][0])[1] == "NEW", probs)
+
 C._backend = None
 check("no package -> not available", C.keyring_status()[0] is False)
 check("no package -> file login still works",

@@ -1,4 +1,4 @@
-# QtC v0.16.2-beta — bbs_session.py  (built 2026-12-09)
+# QtC v1.0.0 — bbs_session.py  (built 2026-12-31)
 # Copyright (C) 2025-2026 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
@@ -660,6 +660,19 @@ def clean_field(text: str) -> str:
     return _CTRL_RE.sub("", (text or "").replace("\r", " ").replace("\n", " "))
 
 
+# LinBPQ clamps a typed title to 60 bytes COUNTING the Enter that ends it
+# (ProcessMsgTitle), so 59 survive and the rest vanish without a word:
+# "...December 25th" arrived as "25t" (user report, 2026-12-27).
+MAX_SUBJECT_BYTES = 59
+
+
+def fit_subject(text: str) -> str:
+    """The subject as the BBS will keep it. Bytes, not characters: an
+    accented letter is two in UTF-8, and is never cut in half."""
+    raw = clean_field(text).encode("utf-8", errors="replace")
+    return raw[:MAX_SUBJECT_BYTES].decode("utf-8", errors="ignore")
+
+
 def neutralize_body(lines: List[str]) -> List[str]:
     """Make sure the body can't end the message early (security review
     2026-11-23, #5). A body line that starts with /EX would close the
@@ -879,6 +892,9 @@ class BBSSession:
         # Why the last connect_and_login() failed, when QtC knows better
         # than the generic "check callsign" (read by main_window).
         self.login_error       = None
+        # Terminal view on Telnet: True until the BBS has let us in. The
+        # link is up well before that (see at_login_prompt()).
+        self._login_open       = False
         self.page_length       = 0                # lines per page; 0 = paging off
         self._rf_connected_cb  = None             # called when RF link is up
         self.session_log: List[str] = []
@@ -1193,9 +1209,56 @@ class BBSSession:
         # Fresh link — nothing is parked, whatever the last session did.
         self.at_page_prompt = False
         self.login_error = None
+        self.login_cancelled = False
         if isinstance(self.transport, (VaraTransport, AGWTransport)):
             return self._rf_login()
         return self._telnet_login()
+
+    LOGIN_CANCELLED = "Cancelled — QtC hung up without logging in."
+
+    def _cancelled_in_login(self) -> bool:
+        """True (and login_error set) when the user pressed Cancel while
+        the login was still waiting on the BBS.
+
+        2026-12-19: a Cancel on Settings → Bulletins → Refresh now sets the
+        transport's abort flag, which cuts the current wait short. The
+        login used to carry on regardless: over Telnet it typed `bbs` 10 ms
+        after the welcome (the gap that crashed LinBPQ 6.0.25.36 on 12-03),
+        and over packet it reported "check callsign" and left the AX.25
+        link up on the BBS. Checked before every line QtC would type, and
+        after every wait: once Cancel is pressed nothing more is sent."""
+        if not getattr(self.transport, "abort_requested", lambda: False)():
+            return False
+        self.login_cancelled = True
+        self.login_error = self.LOGIN_CANCELLED
+        self._log("SYS", "Cancel pressed during login — sending nothing "
+                         "more, hanging up")
+        return True
+
+    def abandon_login(self):
+        """Close the link after a login that failed or was cancelled.
+
+        Nothing closed it before (2026-12-19): the worker reported the
+        error and dropped the session, so a packet link stayed up on the
+        BBS (LinBPQ kept polling, and Direwolf kept answering for QtC) and
+        a Telnet socket stayed open. Packet gets an immediate DISC — no
+        `b`, the BBS never gave us its prompt. Telnet closes the socket.
+        VARA-family modems are left to the error path's modem reset, as
+        before."""
+        from transport import AGWTransport, TelnetTransport
+        t = self.transport
+        if not getattr(t, "connected", False):
+            return
+        try:
+            if isinstance(t, AGWTransport):
+                t.abort()
+            elif isinstance(t, TelnetTransport):
+                t.disconnect()
+            else:
+                return
+        except Exception:
+            return
+        self._log("SYS", "Link closed after the login did not finish")
 
     def connect_only(self):
         """Bring up the link and nothing else — the Terminal / Debug view's
@@ -1216,6 +1279,7 @@ class BBSSession:
         answer goes only once its prompt has actually arrived — if one never
         shows, the user takes it from there. The prompts still stream to the
         Terminal; the password is masked in the log by _send()."""
+        self._login_open = True
         if not self.telnet_user:
             self._log("SYS", "No login saved for this BBS — type your "
                              "username and password")
@@ -1232,6 +1296,46 @@ class BBSSession:
             self._log("SYS", "No password prompt seen — type it yourself")
             return
         self._send(self.password)
+
+        # Wait for the server's answer, only looking at it: the text stays
+        # buffered for learn_prompt(). A refusal is the prompt again; any
+        # other text means we are in.
+        import time as _time
+        prompts = [self.PROMPT_PASSWORD] + self.PROMPT_LOGIN_ALT
+        end = _time.time() + 10
+        while (_time.time() < end and self._link_up()
+               and not getattr(self.transport, "abort_requested",
+                               lambda: False)()):
+            tail = self._unread_tail()
+            if tail.endswith(tuple(prompts)):
+                self.login_error = self.TELNET_LOGIN_REFUSED
+                self._log("SYS", self.login_error)
+                return
+            last = tail.splitlines()[-1] if tail else ""
+            if last and not any(p.startswith(last) for p in prompts):
+                self._login_open = False
+                return
+            _time.sleep(0.05)
+
+    def _unread_tail(self) -> str:
+        """The end of what the BBS has sent and nothing has read yet,
+        lower case, without trailing blanks. "" when there is none."""
+        peek = getattr(self.transport, "peek_input", None)
+        try:
+            return peek()[-200:].rstrip().lower() if peek else ""
+        except Exception:
+            return ""
+
+    def at_login_prompt(self) -> bool:
+        """True while a Terminal-view Telnet connect is still being asked
+        for a username or password. A mail command sent now would be taken
+        as the answer (`sp N0CALL` was, Bill 2026-12-27)."""
+        if self._login_open:
+            tail = self._unread_tail()
+            if tail and not tail.endswith(
+                    tuple([self.PROMPT_PASSWORD] + self.PROMPT_LOGIN_ALT)):
+                self._login_open = False
+        return self._login_open
 
     def learn_prompt(self):
         """Pick up the BBS prompt from what the Terminal has already shown.
@@ -1256,6 +1360,16 @@ class BBSSession:
         """The transport's own word on the link: the socket or modem knows
         when it dropped, so no wait should outlast that."""
         return getattr(self.transport, "connected", True) is not False
+
+    def _detect_prompt(self, bbs_response: str):
+        """Learn the prompt this BBS uses from the last login response.
+        Call it after registration, never on a "your Name" question."""
+        m = re.search(r"(de\s+\S+>)", bbs_response, re.IGNORECASE)
+        if m:
+            self.PROMPT_BBS = m.group(1)   # e.g. "de N0CALL>"
+        elif "\r>" in bbs_response or "\n>" in bbs_response:
+            self.PROMPT_BBS = bare_prompt(bbs_response)
+        self._log("SYS", f"BBS prompt detected as: {self.PROMPT_BBS!r}")
 
     def _await_bbs_prompt(self, quiet: float, nudge: float) -> str:
         """Read until the real BBS prompt (de CALL>, or a bare '>' on its
@@ -1328,6 +1442,10 @@ class BBSSession:
         self._log("SYS", self.login_error)
         return True
 
+    TELNET_LOGIN_REFUSED = (
+        "The BBS didn't accept the username or password. Check the "
+        "Telnet login for this BBS.")
+
     def _telnet_login(self) -> bool:
         """Full LinBPQ telnet login sequence."""
         if not self.telnet_user:
@@ -1343,7 +1461,7 @@ class BBSSession:
         banner, matched = self.transport.read_until_any(
             self.PROMPT_LOGIN_ALT, timeout=10)
         self._log("RX", banner)
-        if self._telnet_closed_in_login():
+        if self._telnet_closed_in_login() or self._cancelled_in_login():
             return False
         if not matched:
             self._log("SYS",
@@ -1360,6 +1478,8 @@ class BBSSession:
         pwd_prompt = self._expect(self.PROMPT_PASSWORD, timeout=10)
         if (self.PROMPT_PASSWORD.lower() not in pwd_prompt.lower()
                 and self._telnet_closed_in_login()):
+            return False
+        if self._cancelled_in_login():
             return False
         if self.PROMPT_PASSWORD.lower() not in pwd_prompt.lower():
             self._log("SYS", "Did not see a 'password:' prompt — password "
@@ -1386,7 +1506,16 @@ class BBSSession:
                 self.TELNET_LANDING_QUIET_SECS, self.TELNET_NUDGE_SECS)
         if not getattr(self.transport, "_terminal_mode", False):
             self._log("RX", landing)
-        if self._telnet_closed_in_login():
+        if self._telnet_closed_in_login() or self._cancelled_in_login():
+            return False
+
+        # Asked to log in again: the username or password was refused.
+        # Typing `bbs` here would only be taken as another password.
+        if landing.rstrip().lower().endswith(
+                tuple([self.PROMPT_PASSWORD.lower()]
+                      + [p.lower() for p in self.PROMPT_LOGIN_ALT])):
+            self.login_error = self.TELNET_LOGIN_REFUSED
+            self._log("SYS", self.login_error)
             return False
 
         if self._registration_field(landing):
@@ -1415,7 +1544,7 @@ class BBSSession:
             bbs_response = self._await_bbs_prompt(15, self.TELNET_NUDGE_SECS)
             if not getattr(self.transport, "_terminal_mode", False):
                 self._log("RX", bbs_response)
-            if self._telnet_closed_in_login():
+            if self._telnet_closed_in_login() or self._cancelled_in_login():
                 return False
 
         # Drain any additional lines that arrive after the first '>'
@@ -1440,23 +1569,42 @@ class BBSSession:
             self._log("SYS", f"WARNING: No BBS prompt received: {bbs_response!r}")
             return False
 
-        # Detect exact BBS prompt style — same as VARA login
-        m = re.search(r"(de\s+\S+>)", bbs_response, re.IGNORECASE)
-        if m:
-            self.PROMPT_BBS = m.group(1)
-        elif "\r>" in bbs_response or "\n>" in bbs_response:
-            self.PROMPT_BBS = bare_prompt(bbs_response)
-        self._log("SYS", f"BBS prompt detected as: {self.PROMPT_BBS!r}")
-        self._log("SYS", "BBS login successful")
-
-        # Handle new user registration if needed. _handle_registration
-        # returns the final BBS response itself — no need to _expect again
-        # (the inner loop already consumed the trailing prompt).
+        # New user registration comes BEFORE learning the prompt, as in the
+        # RF login. LinBPQ asks "Please enter your Name\r\n>", and taking
+        # that '>' for the command prompt left every later command waiting
+        # out its timer (Pi test BBS, 2026-12-24). _handle_registration
+        # returns the final BBS response itself — no need to _expect again.
         handled, bbs_response = self._handle_registration(bbs_response)
         if handled:
             self._log("SYS", f"Post-registration BBS response: {bbs_response!r}")
 
+        self._detect_prompt(bbs_response)
+        self._log("SYS", "BBS login successful")
+
         return True
+
+    RF_SILENT_FAR_END = (
+        "Connected, but the BBS sent nothing back. If it is a TNC mailbox "
+        "(such as a KPC-3), its owner may have left the TNC in converse "
+        "mode or the mailbox turned off. Ask them to check.")
+
+    def _rf_no_prompt_reason(self, received: str):
+        """Why an RF login saw no BBS prompt, in words that point at the
+        right station, or None to keep the generic "check callsign" hint.
+
+        2026-12-18: a KPC-3 PBBS was left in converse mode. The link
+        came up through the digi, the KPC acknowledged every frame, and not
+        one character came back: connects went to an unattended terminal,
+        not the PBBS. The generic hint sent people to check their own
+        settings. QtC can't see the far TNC's mode, only "link up, zero
+        bytes", which is what this names."""
+        if getattr(self.transport, "abort_requested", lambda: False)():
+            return None                     # the user stopped it
+        if not self._link_up():
+            return "The BBS closed the connection during login."
+        if not received.strip():
+            return self.RF_SILENT_FAR_END
+        return None
 
     def _rf_login(self) -> bool:
         """
@@ -1507,11 +1655,20 @@ class BBSSession:
             self._reply_wait(self.LOGIN_QUIET_SECS),
             max(self.LOGIN_NUDGE_SECS,
                 getattr(self.transport, "MIN_NUDGE_WAIT", 0)))
+        # Show the banner in the Terminal, unless its reader already did.
+        if (bbs_response.strip()
+                and not getattr(self.transport, "_terminal_mode", False)):
+            self._log("RX", bbs_response)
         self._log("SYS", f"BBS response: {bbs_response!r}")
+        if self._cancelled_in_login():
+            return False
 
         if ">" not in bbs_response:
             self._log("SYS",
                 f"WARNING: No BBS prompt received: {bbs_response!r}")
+            self.login_error = self._rf_no_prompt_reason(bbs_response)
+            if self.login_error:
+                self._log("SYS", self.login_error)
             return False
 
         # Check for new user registration prompts in the banner.
@@ -1523,13 +1680,7 @@ class BBSSession:
         if handled:
             self._log("SYS", f"Post-registration BBS response: {bbs_response!r}")
 
-        # Detect exact BBS prompt style
-        m = re.search(r"(de\s+\S+>)", bbs_response, re.IGNORECASE)
-        if m:
-            self.PROMPT_BBS = m.group(1)   # e.g. "de N0CALL>"
-        elif "\r>" in bbs_response or "\n>" in bbs_response:
-            self.PROMPT_BBS = bare_prompt(bbs_response)
-        self._log("SYS", f"BBS prompt detected as: {self.PROMPT_BBS!r}")
+        self._detect_prompt(bbs_response)
         self._log("SYS", f"BBS login successful via {link}")
         return True
 
@@ -1561,6 +1712,14 @@ class BBSSession:
             if any(kw in t for kw in keywords):
                 return field
         return None
+
+    def _registration_invite(self, text: str) -> bool:
+        """True when the BBS names its commands instead of asking outright.
+        LinBPQ, after the name: "Please enter your Home BBS using the Home
+        command. You may also enter your QTH and ZIP/Postcode using qth and
+        zip commands." and then its normal prompt."""
+        return bool(re.search(r"using\s+(the\s+)?(home|qth|zip)\b[^\r\n]*command",
+                              text, re.IGNORECASE))
 
     def _handle_registration(self, banner: str):
         """
@@ -1594,12 +1753,28 @@ class BBSSession:
 
         handled = False
         current = banner
+        # Fields the BBS invited us to set by command. None until it does.
+        # From then on it is at its command prompt, so its replies ("HomeBBS
+        # is ...") are never taken for new questions. (Bill, 2026-12-24)
+        by_command = None
 
         # Cap the rounds (security review 2026-11-23, #7): a station that
         # keeps asking "your name?" must not get answers on the air forever.
         # LinBPQ asks at most four questions (name, QTH, zip, home BBS).
         for _round in range(self.MAX_REGISTRATION_ROUNDS):
-            field = self._registration_field(current)
+            if by_command is None and self._registration_invite(current):
+                t = current.lower()
+                by_command = [
+                    f for f, kws in self.REGISTRATION_PROMPTS
+                    if f != "name" and self.user_info.get(f, "").strip()
+                    and (any(k in t for k in kws))]
+            if by_command is not None:
+                # One at a time, and only after the last reply is in.
+                if not by_command or ">" not in current:
+                    break
+                field = by_command.pop(0)
+            else:
+                field = self._registration_field(current)
             if not field:
                 break  # no more registration prompts — we're done
 
@@ -1621,7 +1796,7 @@ class BBSSession:
             # Wait for next prompt or final BBS prompt
             current = self._expect(self.PROMPT_BBS, timeout=15)
         else:
-            if self._registration_field(current):
+            if by_command is None and self._registration_field(current):
                 self._log("SYS",
                     f"New user registration: still asking after "
                     f"{self.MAX_REGISTRATION_ROUNDS} answers — stopped "
@@ -1962,7 +2137,7 @@ class BBSSession:
         """
         to_call = clean_field(to_call).strip().upper()
         at_bbs  = clean_field(at_bbs).strip()
-        subject = clean_field(subject)
+        subject = fit_subject(subject)
 
         if msg_type.upper() == "P":
             cmd = f"sp {to_call}"

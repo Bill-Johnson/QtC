@@ -218,7 +218,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import main_window as mw
 calls = []
 fake = types.SimpleNamespace(
-    _vara_ctrl=types.SimpleNamespace(gen=5, reclaim=lambda g=None: calls.append(g)),
+    _vara_ctrl=types.SimpleNamespace(
+        gen=5, reclaim=lambda g=None, reopen=True: calls.append((g, reopen))),
+    _vara_link_soon=lambda: calls.append("link_soon"),
     btn_connect=types.SimpleNamespace(setEnabled=lambda v: calls.append(("btn", v))),
     terminal=types.SimpleNamespace(append=lambda *a: None),
     _active_modem_name=lambda: "VARA HF",
@@ -227,7 +229,10 @@ mw.MainWindow._vara_recover(fake, 4)
 check("_vara_recover with stale gen leaves port and button alone", calls == [])
 mw.MainWindow._vara_recover(fake, 5)
 check("_vara_recover with current gen reclaims and enables Connect",
-      calls == [5, ("btn", True)])
+      calls[:2] == [(5, False), ("btn", True)])
+check("_vara_recover re-links in the background, not on the GUI thread "
+      "(2026-12-17: 4 s freeze on Windows with VARA closed)",
+      calls[2:] == ["link_soon"])
 
 print(f"\n{total - fails}/{total} passed")
 sys.exit(1 if fails else 0)
