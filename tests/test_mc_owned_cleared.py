@@ -24,7 +24,7 @@ def check(name, cond):
     print(f"{'PASS' if cond else 'FAIL'}  {name}")
 
 def stub(tries, logged_in=False, connect_enabled=False):
-    s = types.SimpleNamespace()
+    s = types.SimpleNamespace(config={}, )
     s.log = []
     s.retried = []
     s.MC_MAX_TRIES = MW.MC_MAX_TRIES

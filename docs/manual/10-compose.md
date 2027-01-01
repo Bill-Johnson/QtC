@@ -129,6 +129,12 @@ Lines that are already short enough go out exactly as typed. Tables, lined-up co
 and ASCII art come through untouched, as long as each line is 72 characters or less. A
 long web address is never split in the middle.
 
+## Your signature
+
+Tired of typing `73, Bob N0CALL`? Put it in **Settings → ⚙️ App → Signature:** and QtC adds
+it to each new message, and to replies above the quoted text. Type above it. It's ordinary
+text, so you can change or delete it in any message (Chapter 17).
+
 ## Drafts
 
 Not ready to send? Close the window with **Cancel**, **Esc** or the window's **X**. If you

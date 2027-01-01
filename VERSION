@@ -16,6 +16,12 @@ WHAT THIS IS
   1.0.0 plus the changes below.
 
 NEW
+  - Mail-Call can check your own BBS every 10, 15, 20, 30 or 60 minutes
+    over Telnet. The choice shows when the BBS has your own callsign.
+    Everything else keeps the 2-hour minimum. Asked for by a user.
+  - Signature: Settings -> App -> Sending mail. QtC puts it in each new
+    message when Compose opens, and in replies unless you turn that off.
+    Empty at first. Asked for by a user.
   - Right-click a message to reply. In Drafts it opens the draft, and
     in the Outbox it moves the message to Drafts. Asked for by a user.
   - "Do not show this again" on the "saved to outbox" pop-up, and "Tell
@@ -38,6 +44,12 @@ NEW
     The Mac download starts with the 1.1 release.
 
 FIXED
+  - The toolbar stays as you left it. Saving Settings or the BBS List no
+    longer resets a mode, bandwidth, call or address changed by hand, and
+    Settings > Bulletins > Refresh now no longer leaves it on your Home
+    BBS or makes that the BBS QtC starts on.
+  - After the computer woke from sleep, Mail-Call went through the
+    checks it had missed. It now makes one.
   - Reply left "@ Home BBS" blank even when the sender was in the
     Address Book. It now fills in their Home BBS.
   - After new mail came down, answering No to "send now?" asked the same
@@ -47,6 +59,10 @@ FIXED
     a Mac. It came out tiny there. Found through pull request #11.
 
 CHANGED
+  - Settings > Bulletins > Refresh now: with several connections to your
+    Home BBS, it uses the one in the toolbar, then the Connection picked
+    in Settings > Mail-Call (which can be off), and otherwise asks. It
+    used to take the first one in the BBS List, which could be a radio.
   - The BBS List has its own window, File -> BBS List, with a search box.
     It was a tab in Settings. If you remove or change the entry Mail-Call
     uses, so that it no longer fits, Mail-Call turns off and says so.

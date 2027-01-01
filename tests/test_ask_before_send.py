@@ -46,11 +46,13 @@ def run(step, answer=None, tick=False, terminal=False, mailcall=False):
 
     def look():
         box = app.activeModalWidget()
-        if not isinstance(box, QMessageBox):
+        # Each pop-up once: on a Mac, Escape takes 100 ms to close it.
+        if not isinstance(box, QMessageBox) or box.property("answered"):
             return
+        box.setProperty("answered", True)
         asked.append(box.text())
         if len(asked) > 5:
-            os._exit(3)
+            sys.stdout.flush(); os._exit(3)
         has_box.append(box.checkBox() is not None)
         if box.checkBox():
             box.checkBox().setChecked(tick)

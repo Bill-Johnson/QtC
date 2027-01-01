@@ -41,6 +41,11 @@ from transport import bbs_entry_key, find_bbs_entry
 RESPONSIBILITY_VERSION = 1
 
 
+# "Every N minutes", for a sysop's own BBS over Telnet only (see own_bbs).
+# Each divides the hour, so the slots fall at the same minutes every hour.
+MINUTE_CHOICES = (10, 15, 20, 30, 60)
+
+
 def mail_call_cfg(cfg: dict) -> dict:
     return (cfg or {}).get("mail_call", {}) or {}
 
@@ -62,6 +67,10 @@ def slots_for_day(day_date, mc: dict) -> list:
     elif mode == "every":
         n = max(2, int(mc.get("every_n_hours", 4)))
         times = [(h, 0) for h in range(0, 24, n)]
+    elif mode == "minutes":
+        n = mc.get("every_n_minutes")
+        n = n if n in MINUTE_CHOICES else 60
+        times = [(h, m) for h in range(24) for m in range(0, 60, n)]
     elif mode == "custom":
         for s in mc.get("custom_times", []) or []:
             try:
@@ -101,6 +110,43 @@ def _base(call: str) -> str:
     return (call or "").strip().upper().split(".")[0].split("-")[0]
 
 
+def home_entries(cfg: dict) -> list:
+    """Every bbs_list entry for the Home BBS: all the ways to reach it."""
+    home = _base(((cfg or {}).get("user") or {}).get("home_bbs"))
+    return [e for e in (cfg or {}).get("bbs_list", [])
+            if home and _base(e.get("callsign")) == home]
+
+
+def chosen_home_entry(cfg: dict):
+    """The Home BBS entry the user CHOSE as the Mail-Call Connection, or
+    None. It counts with Mail-Call off too.
+
+    Settings has always saved a bbs_key on every OK, the first match when
+    nobody picked one, so the key alone proves nothing. "bbs_chosen" says
+    so since 1.1 (picked, or showing on the Mail-Call tab at OK). Before
+    that, a key that isn't the first match was picked."""
+    mc, ways = mail_call_cfg(cfg), home_entries(cfg)
+    entry = find_entry(cfg)
+    at = next((i for i, e in enumerate(ways) if e is entry), -1)
+    if at > 0 or (at == 0 and (mc.get("enabled") or mc.get("bbs_chosen"))):
+        return entry
+    return None
+
+
+def own_bbs(callsign: str, entry: dict) -> bool:
+    """True when entry is the user's own BBS over Telnet: no radio, nobody
+    else's sysop, so checks may be minutes apart (Bill, 2026-12-31).
+    Everything else keeps the 2-hour minimum. SSIDs don't matter."""
+    return bool(entry and entry.get("transport") == "telnet"
+                and _base(callsign)
+                and _base(callsign) == _base(entry.get("callsign")))
+
+
+def _minutes_not_allowed(cfg: dict, entry: dict) -> bool:
+    return (mail_call_cfg(cfg).get("schedule_mode") == "minutes"
+            and not own_bbs((cfg.get("user") or {}).get("callsign"), entry))
+
+
 def follow_list_edit(cfg: dict, old_list: list, origins: list) -> str:
     """The BBS List was edited: keep Mail-Call on the entry it was set to.
 
@@ -128,6 +174,9 @@ def follow_list_edit(cfg: dict, old_list: list, origins: list) -> str:
                 < RESPONSIBILITY_VERSION):
             why = ("The BBS entry it used now goes over the radio, and the "
                    "RF responsibility text has not been accepted yet.")
+        elif _minutes_not_allowed(cfg, new):
+            why = ("Its schedule is minutes apart, which is only for your "
+                   "own BBS over Telnet.")
     if not why or not mc.get("enabled"):
         return ""
     mc["enabled"] = False
@@ -149,6 +198,10 @@ def validate(cfg: dict):
         if int(mc.get("responsibility_accepted_rf_version", 0)) \
                 < RESPONSIBILITY_VERSION:
             return None, "Mail-Call: RF responsibility not accepted"
+    # Settings only offers it where it's allowed; this is for a config that
+    # changed since.
+    if _minutes_not_allowed(cfg, entry):
+        return None, "Mail-Call: minutes apart is only for your own BBS over Telnet"
     return entry, ""
 
 

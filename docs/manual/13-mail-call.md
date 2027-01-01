@@ -95,12 +95,18 @@ each SSID, so switching between two of them can bring the same bulletins down tw
 | **Twice daily** | 08:00 and 20:00 |
 | **Three times/day** | 06:00, 14:00 and 22:00 |
 | **Every _n_ hours** | Every 2 to 12 hours, counted from midnight. **Every 6 hours** runs at 00:00, 06:00, 12:00 and 18:00. |
+| **Every _n_ minutes** | Only for your own BBS over Telnet; see below. |
 | **Custom times:** | Your own times. Pick a time and click **➕ Add Time**. Select one in the list and click **➖ Remove** to take it out. |
 
 ![Custom times, with two times added](images/Mail_Call_Custom.png)
 
 Times must be **at least 2 hours apart**. **Every** can't go below 2 hours, and if two
 custom times are closer than that, QtC won't save them and asks you to adjust them.
+
+**Run your own BBS?** If the BBS has the same callsign as yours (the SSID doesn't matter)
+and the **Connection:** is Telnet, one more choice appears: **Every** 10, 15, 20, 30 or 60
+**minutes**. It uses no airtime and it's your own system, so the 2-hour limit doesn't apply.
+If a check can't connect, QtC simply tries again at the next one.
 
 Read the **⚠️ Be kind to your sysop and the frequency** box on the tab. Twice a day is
 plenty for most people. The 2-hour minimum is a safety limit, not a target, and

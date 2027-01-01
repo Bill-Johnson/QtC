@@ -57,9 +57,15 @@ You usually don't have to do anything for this step:
 - **After that:** while **Check for new bulletins on connect** is on, QtC fetches the list
   again every 10 days, on a normal connect to your Home BBS.
 - **🔄 Refresh now** fetches it straight away. If you're not connected, QtC connects to
-  your Home BBS, fetches the list and hangs up. While it's connecting, the button reads
+  your Home BBS, fetches the list and hangs up. The toolbar then goes back to the BBS you
+  had picked. While it's connecting, the button reads
   **✖ Cancel**. If you're already connected to your Home BBS, it just fetches the list.
   If you're connected to a different BBS, QtC asks you to disconnect first.
+
+  If you can reach your Home BBS more than one way, QtC uses the one picked in the toolbar.
+  If the toolbar is on another BBS, it uses the **Connection:** in **Settings → 📬
+  Mail-Call !!!**, even with Mail-Call turned off. If you've never set that, it asks. To
+  set it, open that tab, check the connection it shows, and click **OK**.
 
 The line beside the button says when the list was last fetched, for example **Last
 checked: 2026-12-20 14:05 UTC**, or **Last checked: never**.

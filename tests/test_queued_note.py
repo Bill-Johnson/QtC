@@ -42,10 +42,11 @@ def run(step, tick=False):
 
     def look():
         box = app.activeModalWidget()
-        if isinstance(box, QMessageBox):
+        if isinstance(box, QMessageBox) and not box.property("answered"):
+            box.setProperty("answered", True)
             shown.append(box.text())
             if len(shown) > 5:
-                os._exit(3)
+                sys.stdout.flush(); os._exit(3)
             box.checkBox().setChecked(tick)
             if SHOT and tick:
                 box.grab().save(SHOT)

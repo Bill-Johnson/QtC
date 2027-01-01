@@ -31,6 +31,9 @@ New on dev since 1.0
 - Sending the Outbox: the question names the BBS you're on, and you can
   turn it off with "Do not ask again". QtC still asks on a BBS that
   isn't your Home BBS. The "saved to outbox" pop-up can be turned off too
+- Signature for new messages and replies, in Settings -> App
+- Mail-Call for sysops: check your own BBS over Telnet as often as every
+  10 minutes
 - Move to Drafts takes a message back out of the Outbox to fix or hold it
 - Right-click a message to reply. Reply now fills in @ Home BBS from
   your Address Book

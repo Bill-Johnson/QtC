@@ -221,7 +221,7 @@ def stand_in(connected=False, home_ok=True, btn_enabled=True,
              entries=(), current=0, home="N0BBS.#NIN.IN.USA.NOAM",
              connect_refuses=False):
     s = types.SimpleNamespace()
-    s.config = {"user": {"home_bbs": home}}
+    s.config = {"user": {"home_bbs": home}, "bbs_list": list(entries)}
     s._lc_refresh = None
     s._lc_only_pending = False
     s._lc_only_session = False
@@ -242,12 +242,17 @@ def stand_in(connected=False, home_ok=True, btn_enabled=True,
         currentIndex=lambda: current,
         setCurrentIndex=lambda i: setattr(s, "picked", i))
     s.picked = None
+    # Putting the toolbar back: tests/test_toolbar_keeps_choice.py
+    s._mc_toolbar_before = s._mc_toolbar_set = None
+    s._toolbar_state = lambda: {"picked": s.picked}
+    s._mc_put_toolbar_back = lambda: None
     def _on_connect():
         s.connect_pending_flag = s._lc_only_pending
         if not connect_refuses:
             enabled["v"] = False
     s._on_connect = _on_connect
-    s._home_bbs_entry_index = types.MethodType(mw.MainWindow._home_bbs_entry_index, s)
+    s._refresh_entry_index = types.MethodType(mw.MainWindow._refresh_entry_index, s)
+    s._ask_home_entry = lambda ways: ways[0]   # see test_refresh_connection.py
     return s
 
 def run(s):
@@ -273,7 +278,7 @@ check("connected elsewhere: refused with a reason",
 
 s = stand_in(entries=E, current=0)
 o = run(s)
-check("not connected: picks the first Home entry", s.picked == 1, s.picked)
+check("not connected: calls the Home entry picked", s.picked == 1, s.picked)
 check("…connect is flagged LC-only", s.connect_pending_flag is True)
 check("…status says connecting, Cancel offered",
       o["status"] and o["status"][-1][1] is True and "N0BBS-1" in o["status"][-1][0], o)

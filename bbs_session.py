@@ -666,6 +666,18 @@ def clean_field(text: str) -> str:
 MAX_SUBJECT_BYTES = 59
 
 
+def opening_text(signature: str = "", quoted: str = "") -> str:
+    """What a new message or reply starts with: room to type, then the
+    signature, then the quoted original. No separator line above the
+    signature: it would be airtime on every message (Bill, 2026-12-12)."""
+    sig = "\n".join(l.rstrip() for l in (signature or "").splitlines()).strip("\n")
+    out = f"\n\n{sig}" if sig.strip() else ""
+    if quoted:
+        out += "\n\n--- Original ---\n" + "\n".join(
+            f"> {l}" for l in quoted.splitlines())
+    return out
+
+
 def fit_subject(text: str) -> str:
     """The subject as the BBS will keep it. Bytes, not characters: an
     accented letter is two in UTF-8, and is never cut in half."""

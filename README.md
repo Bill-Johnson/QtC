@@ -25,6 +25,8 @@ Developed by **Bill Johnson KC9MTP** — Valparaiso, Indiana.
 - **Messages are listed by date**, newest first, whichever BBS they came from. Click a column header to sort by it, and again to reverse
 - **BBS List** has its own window, **File → BBS List**, with a search box (it was a Settings tab)
 - **Sending the Outbox:** the question names the BBS you're on, and you can turn it off with **Do not ask again**. QtC still asks on a BBS that isn't your Home BBS. The "saved to outbox" pop-up can be turned off too
+- **Signature** for new messages and replies, in **Settings → App**
+- **Mail-Call for sysops:** check your own BBS over Telnet as often as every 10 minutes
 - **Move to Drafts** takes a message back out of the Outbox to fix or hold it
 - **Right-click a message** to reply. Reply now fills in **@ Home BBS** from your Address Book
 - **Settings → App** is grouped by kind of setting

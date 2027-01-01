@@ -32,7 +32,8 @@ from PyQt6.QtWidgets import (
     QStackedWidget, QInputDialog, QSpacerItem, QSizePolicy,
     QTabWidget, QListWidget, QListWidgetItem, QCompleter,
     QProgressBar, QSpinBox, QFileDialog, QSplashScreen,
-    QRadioButton, QButtonGroup, QGroupBox, QTimeEdit, QMenu, QScrollArea
+    QRadioButton, QButtonGroup, QGroupBox, QTimeEdit, QMenu, QScrollArea,
+    QPlainTextEdit
 )
 from PyQt6.QtCore import (Qt, QThread, pyqtSignal, QSize, QTimer, QTime,
                           QObject, QEvent, QUrl, QItemSelectionModel)
@@ -79,7 +80,8 @@ def vara_modem_names(config: dict = None, extra: str = "") -> list:
 
 
 from bbs_session import (BBSSession, BBSMailSummary, DownloadAborted,
-                         SendAbandoned, MAX_SUBJECT_BYTES, fit_subject)
+                         SendAbandoned, MAX_SUBJECT_BYTES, fit_subject,
+                         opening_text)
 
 from database import (MessageDatabase, ContactsDB, forget_bulletins_seen,
                       SORT_COLUMNS, sort_messages)
@@ -613,7 +615,7 @@ class _ContactEditDialog(_RememberSize, QDialog):
 
 class ComposeDialog(_RememberSize, QDialog):
     def __init__(self, parent=None, reply_to=None, contacts_db=None, font_size=10,
-                 draft=None):
+                 draft=None, signature=""):
         super().__init__(parent)
         self.cdb = contacts_db
         # Set when the user closes with "Save Draft" — the caller saves it.
@@ -701,12 +703,13 @@ class ComposeDialog(_RememberSize, QDialog):
             self.to_edit.setText(reply_to.get("from_call", ""))
             # @ Home BBS comes from the Address Book: see _on_to_changed.
             self.subject_edit.setText("Re: " + (reply_to.get("subject", "") or ""))
-            if reply_to.get("body"):     # empty = nothing to quote
-                quoted = "\n".join(
-                    f"> {l}" for l in reply_to["body"].splitlines())
-                self.body_edit.setPlainText(f"\n\n--- Original ---\n{quoted}")
 
-        if draft:
+        # In the text from the start, so it can be changed or deleted for
+        # this message. A draft already has whatever it was saved with.
+        if not draft:
+            self.body_edit.setPlainText(opening_text(
+                signature, (reply_to or {}).get("body") or ""))
+        else:
             self.setWindowTitle("Compose Message — Draft")
             self.to_edit.setText(draft.get("to_call") or "")
             self.at_bbs_edit.setText(draft.get("at_bbs") or "")
@@ -2241,7 +2244,7 @@ class SettingsDialog(_RememberSize, QDialog):
         # re-check Mail-Call each time its tab shows.
         tabs.currentChanged.connect(
             lambda i: tabs.widget(i) is self._tab_mailcall
-            and self._mc_refresh_availability())
+            and self._mc_tab_shown())
         # Same for Bulletins: Home BBS only, so grey it out without one.
         tabs.currentChanged.connect(
             lambda i: tabs.widget(i) is self._tab_bulletins
@@ -2881,7 +2884,9 @@ class SettingsDialog(_RememberSize, QDialog):
         self.lbl_bull_last_lc.setText("Starting…")
         p.bull_refresh_categories(self._bull_refresh_status,
                                   self._bull_refresh_done,
-                                  self._bull_refresh_failed)
+                                  self._bull_refresh_failed,
+                                  # picked in this window, not saved yet
+                                  picked_key=self._mc_picked_key)
 
     def _bull_refresh_status(self, text: str, cancellable: bool):
         self.lbl_bull_last_lc.setText(text)
@@ -3123,6 +3128,23 @@ class SettingsDialog(_RememberSize, QDialog):
         every_wrap = QWidget()
         every_wrap.setLayout(every_row)
 
+        # "Every N minutes", shown only for your own BBS over Telnet
+        self.rb_mc_minutes = QRadioButton("Every")
+        self.combo_mc_minutes = QComboBox()
+        for n in mailcall.MINUTE_CHOICES:
+            self.combo_mc_minutes.addItem(f"{n} minutes", n)
+        self.combo_mc_minutes.setCurrentIndex(max(
+            0, self.combo_mc_minutes.findData(mc.get("every_n_minutes", 10))))
+        self.combo_mc_minutes.setFixedWidth(110)
+        minutes_row = QHBoxLayout()
+        minutes_row.setContentsMargins(0, 0, 0, 0)
+        minutes_row.addWidget(self.rb_mc_minutes)
+        minutes_row.addWidget(self.combo_mc_minutes)
+        minutes_row.addWidget(QLabel("(your own BBS, over Telnet)"))
+        minutes_row.addStretch()
+        self._mc_minutes_wrap = QWidget()
+        self._mc_minutes_wrap.setLayout(minutes_row)
+
         # "Custom times" + inline list
         self.rb_mc_custom = QRadioButton("Custom times:")
 
@@ -3156,19 +3178,21 @@ class SettingsDialog(_RememberSize, QDialog):
         # Schedule radio group
         sched_group = QButtonGroup(w)
         for rb in (self.rb_mc_once, self.rb_mc_twice, self.rb_mc_thrice,
-                   self.rb_mc_every, self.rb_mc_custom):
+                   self.rb_mc_every, self.rb_mc_minutes, self.rb_mc_custom):
             sched_group.addButton(rb)
         mode = mc.get("schedule_mode", "twice")
         {"once":   self.rb_mc_once,
          "twice":  self.rb_mc_twice,
          "thrice": self.rb_mc_thrice,
          "every":  self.rb_mc_every,
+         "minutes": self.rb_mc_minutes,
          "custom": self.rb_mc_custom}.get(mode, self.rb_mc_twice).setChecked(True)
 
         sched_layout.addWidget(self.rb_mc_once)
         sched_layout.addWidget(self.rb_mc_twice)
         sched_layout.addWidget(self.rb_mc_thrice)
         sched_layout.addWidget(every_wrap)
+        sched_layout.addWidget(self._mc_minutes_wrap)
         sched_layout.addWidget(self.rb_mc_custom)
         sched_layout.addLayout(list_wrap)
         sched_layout.addLayout(custom_btn_row)
@@ -3242,12 +3266,20 @@ class SettingsDialog(_RememberSize, QDialog):
         # fires the responsibility-acceptance dialog on first ON-transition.
         self.chk_mc_enabled.toggled.connect(self._mc_on_enable_toggled)
         for rb in (self.rb_mc_once, self.rb_mc_twice, self.rb_mc_thrice,
-                   self.rb_mc_every, self.rb_mc_custom):
+                   self.rb_mc_every, self.rb_mc_minutes, self.rb_mc_custom):
             rb.toggled.connect(self._mc_update_enabled_state)
         # Switching the Connection between RF and Telnet changes whether
         # the RF-specific reminder banner + Review link apply.
         self.combo_mc_connection.currentIndexChanged.connect(
             self._mc_update_reminder)
+        self.combo_mc_connection.currentIndexChanged.connect(
+            self._mc_update_minutes)
+        # activated = by the user, never by our own refilling
+        self._mc_picked_key = None
+        self._mc_shown_key  = None      # see _mc_tab_shown
+        self.combo_mc_connection.activated.connect(
+            lambda _i: setattr(self, "_mc_picked_key", self._mc_entry_key(
+                self._mc_selected_entry())))
         # Hint shown under the Enable checkbox when there's no usable
         # connection to the Home BBS. Hidden otherwise.
         self.lbl_mc_hint = QLabel()
@@ -3267,6 +3299,13 @@ class SettingsDialog(_RememberSize, QDialog):
         if hasattr(self, "e_home_bbs"):
             return self.e_home_bbs.text().strip().upper()
         return self._cfg.get("user", {}).get("home_bbs", "").strip().upper()
+
+    def _mc_tab_shown(self):
+        """The user is looking at the tab: OK now means the Connection it
+        shows, without having to pick it again (Bill, 2026-12-31)."""
+        self._mc_refresh_availability()
+        entry = self._mc_selected_entry()
+        self._mc_shown_key = self._mc_entry_key(entry) if entry else None
 
     def _mc_refresh_availability(self):
         """
@@ -3293,15 +3332,7 @@ class SettingsDialog(_RememberSize, QDialog):
         combo = self.combo_mc_connection
         combo.blockSignals(True)
         combo.clear()
-        labels = [self._mc_entry_label(e) for e in matching]
-        for entry, label in zip(matching, labels):
-            if labels.count(label) > 1:
-                # Same BBS on the same modem, e.g. two bands: the name and
-                # frequency are what the user can tell them apart by.
-                freq = str(entry.get("freq") or "").strip()
-                extra = [str(entry.get("name") or "").strip(),
-                         f"{freq} MHz" if freq else ""]
-                label = " — ".join([label] + [x for x in extra if x])
+        for entry, label in zip(matching, self._mc_entry_labels(matching)):
             combo.addItem(label, userData=entry)
         idx = find_bbs_entry(matching, want)
         if idx >= 0:
@@ -3335,8 +3366,18 @@ class SettingsDialog(_RememberSize, QDialog):
         self.lbl_mc_hint.setText(f"<i>{self._mc_unusable_reason}</i>")
         self.lbl_mc_hint.setVisible(not usable)
 
+        self._mc_update_minutes()
         self._mc_update_enabled_state()
         self._mc_update_reminder()
+
+    def _mc_update_minutes(self):
+        """Offer minutes only for your own BBS over Telnet. If the choice
+        stops being allowed, fall back to the closest one that is."""
+        ok = mailcall.own_bbs(self.e_callsign.text(), self._mc_selected_entry())
+        self._mc_minutes_wrap.setVisible(ok)
+        if not ok and self.rb_mc_minutes.isChecked():
+            self.spin_mc_every.setValue(self.spin_mc_every.minimum())
+            self.rb_mc_every.setChecked(True)
 
     def _mc_update_enabled_state(self):
         """Gate child widgets on the enable checkbox + selected schedule mode."""
@@ -3344,11 +3385,12 @@ class SettingsDialog(_RememberSize, QDialog):
         # Time-zone radios + schedule radios live or die with the master switch
         for w in (self.rb_mc_tz_local, self.rb_mc_tz_utc,
                   self.rb_mc_once, self.rb_mc_twice, self.rb_mc_thrice,
-                  self.rb_mc_every, self.rb_mc_custom):
+                  self.rb_mc_every, self.rb_mc_minutes, self.rb_mc_custom):
             w.setEnabled(on)
 
         # Per-mode child widgets are also gated on which mode is selected
         self.spin_mc_every.setEnabled(on and self.rb_mc_every.isChecked())
+        self.combo_mc_minutes.setEnabled(on and self.rb_mc_minutes.isChecked())
         custom_active = on and self.rb_mc_custom.isChecked()
         self.lst_mc_custom.setEnabled(custom_active)
         self.te_mc_custom.setEnabled(custom_active)
@@ -3519,6 +3561,22 @@ class SettingsDialog(_RememberSize, QDialog):
     def _mc_entry_key(entry: dict) -> dict:
         """Composite key that survives bbs_list reorders."""
         return mailcall.entry_key(entry)
+
+    @classmethod
+    def _mc_entry_labels(cls, entries: list) -> list:
+        """Their labels, told apart where two would read the same."""
+        labels = [cls._mc_entry_label(e) for e in entries]
+        out = []
+        for entry, label in zip(entries, labels):
+            if labels.count(label) > 1:
+                # Same BBS on the same modem, e.g. two bands: the name and
+                # frequency are what the user can tell them apart by.
+                freq = str(entry.get("freq") or "").strip()
+                extra = [str(entry.get("name") or "").strip(),
+                         f"{freq} MHz" if freq else ""]
+                label = " — ".join([label] + [x for x in extra if x])
+            out.append(label)
+        return out
 
     def _mc_selected_entry(self):
         """The bbs_list entry the user has currently selected, or None."""
@@ -3806,6 +3864,27 @@ class SettingsDialog(_RememberSize, QDialog):
         f_look.addRow("", self._font_preview)
         f_send.addRow("", self.chk_ask_send)
         f_send.addRow("", self.chk_queued_note)
+
+        # Compose signature (Bill, 2026-12-12): one, plain text.
+        self.e_signature = QPlainTextEdit(str(a.get("signature") or ""))
+        self.e_signature.setFont(QFont("Courier New", 10))
+        self.e_signature.setTabChangesFocus(True)
+        self.e_signature.setFixedHeight(76)      # four lines
+        u = self._cfg.get("user", {})
+        self.e_signature.setPlaceholderText(
+            f"73, {u.get('name') or 'Bob'} {u.get('callsign') or 'N0CALL'}")
+        self.chk_sig_replies = QCheckBox("Also on replies")
+        self.chk_sig_replies.setChecked(
+            a.get("signature_on_replies", True) is not False)
+        sig_note = _NoteLabel(
+            "<i>Added to a new message when Compose opens; you can change or "
+            "delete it there. Keep it short: every line goes over the "
+            "air.</i>")
+        sig_note.setStyleSheet(f"color: {self._note_color}; font-size:11px;")
+        sig_note.setWordWrap(True)
+        f_send.addRow("Signature:", self.e_signature)
+        f_send.addRow("", self.chk_sig_replies)
+        f_send.addRow("", sig_note)
         f_text.addRow("Character set:", codec_row)
         f_text.addRow("Default page limit (OP):", page_row)
         f_store.addRow("Data directory:", self.e_data_dir)
@@ -3899,6 +3978,8 @@ class SettingsDialog(_RememberSize, QDialog):
         self._cfg["app"]["dark_mode"]            = self.chk_dark_mode.isChecked()
         self._cfg["app"]["ask_before_send"]      = self.chk_ask_send.isChecked()
         self._cfg["app"]["show_queued_note"]     = self.chk_queued_note.isChecked()
+        self._cfg["app"]["signature"]            = self.e_signature.toPlainText().strip()
+        self._cfg["app"]["signature_on_replies"] = self.chk_sig_replies.isChecked()
         self._cfg["app"]["font_size"]            = self.spin_font.value()
         self._cfg["app"]["data_dir"]             = self.e_data_dir.text().strip() or "data"
         self._cfg["app"]["text_codec"]           = self.combo_codec.currentData()
@@ -3941,22 +4022,23 @@ class SettingsDialog(_RememberSize, QDialog):
         # PTT tab
         self._cfg["ptt"] = self._ptt_cfg_from_dialog()
 
-        # Mail-Call !!! tab — validate custom-times 2hr gap before accepting
+        # Mail-Call !!! tab. A Mail-Call problem must never stop the OTHER
+        # tabs from saving. Re-check against the My Station call, Home BBS
+        # and BBS List as they are now; if Mail-Call can't run, it's saved
+        # OFF and the user is told why.
+        self._mc_refresh_availability()
         mc_mode = (
             "once"   if self.rb_mc_once.isChecked()   else
             "twice"  if self.rb_mc_twice.isChecked()  else
             "thrice" if self.rb_mc_thrice.isChecked() else
             "every"  if self.rb_mc_every.isChecked()  else
+            "minutes" if self.rb_mc_minutes.isChecked() else
             "custom"
         )
         custom_times = [self.lst_mc_custom.item(i).text()
                         for i in range(self.lst_mc_custom.count())]
         custom_times.sort()
 
-        # A Mail-Call problem must never stop the OTHER tabs from saving.
-        # Re-check against the Home BBS and BBS List as they are now; if
-        # Mail-Call can't run, it's saved OFF and the user is told why.
-        self._mc_refresh_availability()
         mc_off_reason = ""
         if self._mc_auto_off:
             mc_off_reason = self._mc_auto_off
@@ -4004,14 +4086,23 @@ class SettingsDialog(_RememberSize, QDialog):
         # Persist the chosen connection by composite key + RF acceptance
         # version (set in _mc_on_enable_toggled).
         existing_mc = self._cfg.get("mail_call", {})
+        was_chosen = mailcall.chosen_home_entry(self._cfg)
         self._cfg["mail_call"] = {
             "enabled":       self.chk_mc_enabled.isChecked(),
             "time_zone":     "utc" if self.rb_mc_tz_utc.isChecked() else "local",
             "schedule_mode": mc_mode,
             "every_n_hours": self.spin_mc_every.value(),
+            "every_n_minutes": self.combo_mc_minutes.currentData(),
             "custom_times":  custom_times,
             "bbs_key":       (self._mc_entry_key(selected_entry)
                               if selected_entry else None),
+            # Seen or picked by the user, or only the first in the list?
+            # See mailcall.chosen_home_entry.
+            "bbs_chosen":    bool(selected_entry and (
+                self.chk_mc_enabled.isChecked()
+                or self._mc_entry_key(selected_entry) in (
+                    self._mc_picked_key, self._mc_shown_key)
+                or was_chosen == selected_entry)),
             "responsibility_accepted_rf_version": int(existing_mc.get(
                 "responsibility_accepted_rf_version", 0)),
         }
@@ -4848,9 +4939,11 @@ class MailCallScheduler(QObject):
         now = self._now()
         if self._next_fire is not None and now >= self._next_fire:
             self._do_fire(entry)
-            # Compute the slot AFTER the one we just fired, so an immediate
-            # re-tick doesn't loop on the same time.
-            self._next_fire = self._compute_next_fire(self._next_fire + timedelta(minutes=1))
+            # The slot AFTER the one we just fired, so an immediate re-tick
+            # doesn't loop on the same time, and after now: a PC back from
+            # sleep makes one check, not one for every slot it missed.
+            self._next_fire = self._compute_next_fire(
+                max(self._next_fire + timedelta(minutes=1), now))
         self._update_status()
 
     def _do_fire(self, entry):
@@ -5043,6 +5136,7 @@ class MainWindow(QMainWindow):
         # _on_error can still send the drop to Notifications, not a popup.
         self._mc_owned_at_disconnect = False
         self._mc_drop_noted          = False   # one notification per drop
+        self._mc_drop_told           = False   # … and none good since
         self._mc_retry_timer = QTimer(self)
         self._mc_retry_timer.setInterval(1000)   # 1s status countdown tick
         self._mc_retry_timer.timeout.connect(self._mc_retry_tick)
@@ -5972,8 +6066,8 @@ class MainWindow(QMainWindow):
                 self.worker.modem_port_retry = _VT.PORT_RETRY_RESET
 
         # Remember this BBS so it pre-selects on next launch
-        # (not for a Mail-Call run: that's not the user's pick)
-        if not self._mc_firing:
+        # (not for a Mail-Call run or Refresh now: not the user's pick)
+        if not self._mc_firing and not self._lc_only_pending:
             self.config.setdefault("app", {})["last_bbs_index"] = (
                 self.bbs_combo.currentIndex())
         save_config(self.config)
@@ -6823,27 +6917,46 @@ class MainWindow(QMainWindow):
     # first. Now it does the whole job: connect to the Home BBS, LC, hang
     # up. Already connected to the Home BBS -> just LC, and stay connected.
 
-    def _home_bbs_entry_index(self) -> int:
-        """BBS List index for the Home BBS (matched on base callsign, the
-        same rule as _is_home_bbs). The toolbar's current entry wins when
-        it is the Home BBS, so a user with Home on both VARA FM and Telnet
-        gets the one they last used. -1 = none."""
-        home = self.config.get("user", {}).get("home_bbs", "").upper().strip()
-        if not home:
-            return -1
-        want = home.split(".")[0].split("-")[0]
+    def _refresh_entry_index(self, picked_key=None):
+        """BBS List index for Refresh now. -1 = the Home BBS isn't in the
+        list, None = the user was asked and cancelled.
 
-        def base(i):
-            e = self.bbs_combo.itemData(i) or {}
-            return (e.get("callsign", "").upper()
-                    .split(".")[0].split("-")[0])
-        cur = self.bbs_combo.currentIndex()
-        if cur >= 0 and base(cur) == want:
-            return cur
-        for i in range(self.bbs_combo.count()):
-            if base(i) == want:
-                return i
-        return -1
+        The toolbar's entry when it is the Home BBS, so a user with Home on
+        both VARA FM and Telnet gets the one they're on. Then the Mail-Call
+        Connection they chose, then the only entry there is. With several
+        and none chosen, ask: it used to take the first in the list, which
+        no one can reorder, and that could key a radio (Bill, 2026-12-31)."""
+        ways = mailcall.home_entries(self.config)
+        if not ways:
+            return -1
+        # By position: the combo may hold copies of the entries
+        i, entries = self.bbs_combo.currentIndex(), self.config["bbs_list"]
+        cur = entries[i] if 0 <= i < len(entries) else None
+        pick = next((e for e in ways if e is cur), None)
+        if pick is None and picked_key:
+            # Picked a moment ago, OK not clicked yet: asking again would
+            # look as if the pick was lost (Bill, 2026-12-31).
+            at = find_bbs_entry(ways, picked_key)
+            pick = ways[at] if at >= 0 else None
+        if pick is None:
+            pick = mailcall.chosen_home_entry(self.config)
+        if pick is None:
+            pick = ways[0] if len(ways) == 1 else self._ask_home_entry(ways)
+        if pick is None:
+            return None
+        return next(i for i, e in enumerate(entries) if e is pick)
+
+    def _ask_home_entry(self, ways: list):
+        """Which way to the Home BBS? The entry, or None for Cancel."""
+        labels = SettingsDialog._mc_entry_labels(ways)
+        label, ok = QInputDialog.getItem(
+            QApplication.activeModalWidget() or self, "Refresh now",
+            "You have more than one connection to your Home BBS.\n"
+            "Which one should QtC use?\n\n"
+            "To stop being asked, open Settings → Mail-Call !!!, check the\n"
+            "Connection it shows and click OK. Mail-Call itself can stay off.",
+            labels, 0, False)
+        return ways[labels.index(label)] if ok else None
 
     @staticmethod
     def _lc_cb(r: dict, name: str, *args):
@@ -6857,11 +6970,14 @@ class MainWindow(QMainWindow):
         except RuntimeError:
             pass   # wrapped C++ widget already deleted
 
-    def bull_refresh_categories(self, on_status, on_done, on_fail):
+    def bull_refresh_categories(self, on_status, on_done, on_fail,
+                                picked_key=None):
         """Start a category refresh for the Bulletins tab.
         on_status(text, cancellable) — progress for the button / label
         on_done(categories)          — LC came back (already saved)
         on_fail(msg or None)         — msg is shown; None = nothing to say
+        picked_key                   — Mail-Call Connection just picked in
+                                       the open Settings window, if any
         """
         if self._lc_refresh is not None:
             on_fail("A category refresh is already running.")
@@ -6901,16 +7017,35 @@ class MainWindow(QMainWindow):
             on_fail("QtC is busy connecting or recovering from the last "
                     "session. Try again in a moment.")
             return
-        idx = self._home_bbs_entry_index()
+        idx = self._refresh_entry_index(picked_key)
+        if idx is None:
+            on_fail(None)
+            return
+        if not self.btn_connect.isEnabled():    # Mail-Call began meanwhile
+            on_fail("QtC started another session while you were choosing. "
+                    "Try again when it's done.")
+            return
         if idx < 0:
             on_fail(f"Your Home BBS ({home}) isn't in the BBS List.\n\n"
                     "Add it in File → BBS List, then press Refresh now again.")
             return
+        before = None
+        if idx != self.bbs_combo.currentIndex():
+            # Only borrowed: goes back when the refresh is over, the same
+            # way as after a Mail-Call run.
+            before = self._toolbar_state()
+            if (self._mc_toolbar_before is not None
+                    and before == self._mc_toolbar_set):
+                before = self._mc_toolbar_before    # not put back yet
         self.bbs_combo.setCurrentIndex(idx)
+        borrowed = before and (before, self._toolbar_state())
         call = (self.bbs_combo.itemData(idx) or {}).get("callsign", home)
         self._lc_refresh      = r
         self._lc_only_pending = True
         self._on_connect()
+        if borrowed:        # after _on_connect, which may clear these
+            self._mc_toolbar_before, self._mc_toolbar_set = borrowed
+            self._mc_put_toolbar_back()     # waits while the link is up
         if self.btn_connect.isEnabled():
             # _on_connect refused (no Telnet login, no host, ...) and has
             # already told the user why.
@@ -7207,6 +7342,7 @@ class MainWindow(QMainWindow):
             return
         if self._mc_session_owned:
             why = "Mail-Call session complete"
+            self._mc_drop_told = False
         elif not self._login_only_connect:
             why = "Session complete"
         else:
@@ -7519,7 +7655,12 @@ class MainWindow(QMainWindow):
         Draft   → Drafts folder; an opened draft is updated in place
         Discard → nothing saved; an opened draft is left as it was"""
         font_size = self.config.get("app", {}).get("font_size", 10)
+        app_cfg = self.config.get("app", {})
+        signature = str(app_cfg.get("signature") or "")
+        if reply_to and app_cfg.get("signature_on_replies", True) is False:
+            signature = ""
         dlg = ComposeDialog(parent=self, reply_to=reply_to, draft=draft,
+                            signature=signature,
                             contacts_db=self.cdb, font_size=font_size)
         accepted = dlg.exec() == QDialog.DialogCode.Accepted
         v = dlg.get_values()
@@ -7779,6 +7920,8 @@ class MainWindow(QMainWindow):
         old_list = self.config.get("bbs_list", [])
         old_mc   = dict(self.config.get("mail_call", {}) or {})
         picked   = self.bbs_combo.currentIndex()
+        was      = copy.deepcopy(self.bbs_combo.currentData())
+        state    = self._toolbar_state()
         dlg.apply_to(self.config)
         mc_off = mailcall.follow_list_edit(self.config, old_list, dlg.origins)
         # Same BBS in the toolbar as before, wherever it sits now, and the
@@ -7794,6 +7937,7 @@ class MainWindow(QMainWindow):
             self.bbs_combo.setCurrentIndex(moved(picked))
             self.bbs_combo.blockSignals(False)
         self._on_combo_changed(self.bbs_combo.currentIndex())
+        self._toolbar_after_save(was, state)
         self._mc_scheduler.refresh()
         if mc_off:
             QMessageBox.information(self, "Mail-Call !!! turned off",
@@ -7805,8 +7949,12 @@ class MainWindow(QMainWindow):
     def _on_settings(self):
         old_mc = dict(self.config.get("mail_call", {}) or {})
         old_bbs = copy.deepcopy(self.config.get("bbs_list", []))
+        was = copy.deepcopy(self.bbs_combo.currentData())
         dlg = SettingsDialog(self.config, parent=self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
+            # Read now, not before: Bulletins → Refresh now may have used
+            # the toolbar while the window was open.
+            state = self._toolbar_state()
             self.config = dlg.get_config()
             save_config(self.config)
             self._fill_mode_combo()
@@ -7820,6 +7968,7 @@ class MainWindow(QMainWindow):
                 self.bbs_combo.setCurrentIndex(idx)
                 self.bbs_combo.blockSignals(False)
             self._on_combo_changed(self.bbs_combo.currentIndex())
+            self._toolbar_after_save(was, state)
             mycall = self.config.get("user", {}).get("callsign", "").upper()
             self.setWindowTitle(f"QtC - {mycall}" if mycall else "QtC")
             # Apply font size immediately — no restart needed
@@ -8174,6 +8323,12 @@ class MainWindow(QMainWindow):
         if self._mc_drop_noted:
             return          # a second error from the same drop
         self._mc_drop_noted = True
+        # Minutes apart, a BBS in trouble would add a notice each time: one
+        # is enough until a check gets through.
+        if (self._mc_drop_told and mailcall.mail_call_cfg(self.config)
+                .get("schedule_mode") == "minutes"):
+            return
+        self._mc_drop_told = True
         mycall = self.config.get("user", {}).get("callsign", "NOCALL")
         body = (f"The {datetime.now().strftime('%H:%M')} Mail-Call session "
                 f"with {bbs} ended early: the link dropped while QtC was "
@@ -8237,6 +8392,13 @@ class MainWindow(QMainWindow):
             f"[SCHED] Mail-Call: connect failed "
             f"(try {self._mc_tries_used}/{self.MC_MAX_TRIES}) — {msg}")
 
+        # Minutes apart: the next check IS the retry. Five tries at three
+        # minutes would run past it.
+        if mailcall.mail_call_cfg(self.config).get("schedule_mode") == "minutes":
+            self._on_log("[SCHED] Mail-Call: trying again at the next check")
+            self._mc_end_retry()
+            return
+
         # Wall-clock deadline beats counter
         if (self._mc_slot_deadline
                 and datetime.now() >= self._mc_slot_deadline):
@@ -8299,12 +8461,23 @@ class MainWindow(QMainWindow):
             return              # deleted from the BBS List meanwhile
         if self.bbs_combo.currentIndex() != idx:
             self.bbs_combo.setCurrentIndex(idx)
-        if self.mode_combo.findText(before["mode"]) >= 0:
-            self.mode_combo.setCurrentText(before["mode"])
-        if self.bw_combo.findText(before["bw"]) >= 0:
-            self.bw_combo.setCurrentText(before["bw"])
-        for edit, text in zip(self._toolbar_edits(), before["text"]):
+        self._toolbar_refill(before)
+
+    def _toolbar_refill(self, state: dict):
+        """Put back what was typed or picked by hand (see _toolbar_state)."""
+        if self.mode_combo.findText(state["mode"]) >= 0:
+            self.mode_combo.setCurrentText(state["mode"])
+        if self.bw_combo.findText(state["bw"]) >= 0:
+            self.bw_combo.setCurrentText(state["bw"])
+        for edit, text in zip(self._toolbar_edits(), state["text"]):
             edit.setText(text)
+
+    def _toolbar_after_save(self, was: dict, state: dict):
+        """Settings or the BBS List was saved and the toolbar reloaded.
+        Hand edits stay, unless the entry itself was changed: then what was
+        just saved is what the user wants to see."""
+        if was and self.bbs_combo.currentData() == was:
+            self._toolbar_refill(state)
 
     def _mc_load_entry(self, entry: dict) -> bool:
         """Put this entry in the toolbar exactly as saved in the BBS List.

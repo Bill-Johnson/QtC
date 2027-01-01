@@ -74,7 +74,7 @@ Scheduled connects to your Home BBS. Chapter 13.
 | **Home BBS:** | Shown from My Station. |
 | **Connection:** | Which BBS List entry for your Home BBS to use. |
 | **Time zone:** | **Local** or **UTC**, for the times below. |
-| **Schedule** | **Once daily**, **Twice daily**, **Three times/day**, **Every _n_ hours** or **Custom times:**, at least 2 hours apart. |
+| **Schedule** | **Once daily**, **Twice daily**, **Three times/day**, **Every _n_ hours** or **Custom times:**, at least 2 hours apart. For your own BBS over Telnet there's also **Every _n_ minutes**, from 10 up. |
 | **📖 Review Responsibility…** | Shows the radio responsibility text again. |
 
 ## ⚙️ App
@@ -106,6 +106,16 @@ never sends by itself.
 On at first: a small window says so each time you finish a message. Untick it, or tick
 **Do not show this again** in that window, and QtC only notes it in the status line at the
 bottom.
+
+### Signature
+
+**Signature:** is text QtC puts at the end of each new message, for example
+`73, Bob N0CALL`. It's empty at first. It appears when Compose opens, so you can change or
+delete it for that message.
+
+**Also on replies** is on at first. Untick it to leave the signature off your replies.
+
+Keep it short, one line if you can. Every line goes over the air with every message.
 
 ### Character set
 
