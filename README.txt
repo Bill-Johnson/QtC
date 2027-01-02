@@ -1,5 +1,5 @@
 QtC — BBS Client for Amateur Radio
-v1.0.0 · Linux · Windows 11 · Raspberry Pi
+v1.0.1 · Linux · Windows 11 · Raspberry Pi
 
   NOTE: QTC — Q-code for "I have messages for you."
 
@@ -11,6 +11,11 @@ mail download, bulletin subscriptions, compose, send, address book, and a
 clean three-pane GUI.
 
 Developed by Bill Johnson KC9MTP — Valparaiso, Indiana.
+
+Fixed in 1.0.1
+- Login from Mail view failed on a BBS whose sign-on message talks about
+  your name, QTH, zip or Home BBS. QtC took that for the BBS asking for
+  them, never sent "bbs", and said "check callsign and BBS address"
 
 New in 1.0
 - User Manual: 18 chapters and six appendices with screenshots, starting

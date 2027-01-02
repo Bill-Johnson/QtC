@@ -7,6 +7,23 @@ only place that records what changed and when.
 
 
 ========================================================================
+1.0.1  (2027-01-01)
+========================================================================
+
+WHAT THIS RELEASE IS
+  A bug-fix release for logging in to some BBSes. Nothing else changed.
+
+FIXED
+  - Login from Mail view (and Mail-Call) failed on a BBS whose sign-on
+    message talks about your name, QTH, zip or Home BBS, such as "answer
+    these 4 questions: 1. Your Name". QtC took that for the BBS asking a
+    new user for them, never sent its bbs command, and said "check
+    callsign and BBS address". It now answers only when the question is
+    the last thing the BBS has said. New users are still registered as
+    before. Reported in issue #12.
+
+
+========================================================================
 1.0.0  (2026-12-31)
 ========================================================================
 

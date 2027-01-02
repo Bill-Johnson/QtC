@@ -1,5 +1,5 @@
-# QtC v1.0.0 — main_window.py  (built 2026-12-31)
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# QtC v1.0.1 — main_window.py  (built 2027-01-01)
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -13,8 +13,8 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-APP_VERSION = "1.0.0"  # keep in sync with header comment
-BUILD_DATE  = "2026-12-31"  # keep in sync with the header's "(built …)" date
+APP_VERSION = "1.0.1"  # keep in sync with header comment
+BUILD_DATE  = "2027-01-01"  # keep in sync with the header's "(built …)" date
 """
 QtC — Main Window (PyQt6)
 v0.2 — Quick-connect bar, auto-download, terminal swap button
@@ -9154,7 +9154,7 @@ class MainWindow(QMainWindow):
         "Compatible with: VARA HF, VARA FM, AX.25 packet<br>"
         "(Direwolf, QtSoundModem), and Telnet.<br>"
         "Emerging modems tested: Data2G, Mercury, VardeFM.<br><br>"
-        "© 2025–2026 Bill Johnson, KC9MTP<br>"
+        "© 2025–2027 Bill Johnson, KC9MTP<br>"
         "Free software under the GNU GPL v3. No warranty."
     )
 

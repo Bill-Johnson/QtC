@@ -1,5 +1,5 @@
 # QtC v0.15.0-beta — qtc_test_api.py  (built 2026-10-01)
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # Development / QA only. Not imported unless QtC is started with
 # --test-api, and deliberately NOT listed in QtC.spec, so it never ships

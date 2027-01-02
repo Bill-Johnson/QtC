@@ -1,5 +1,5 @@
-# QtC v1.0.0 — bbs_session.py  (built 2026-12-31)
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# QtC v1.0.1 — bbs_session.py  (built 2027-01-01)
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -1706,11 +1706,31 @@ class BBSSession:
     }
 
     def _registration_field(self, text: str):
-        """Return the field name if text contains a registration prompt, else None."""
-        t = text.lower()
-        for field, keywords in self.REGISTRATION_PROMPTS:
-            if any(kw in t for kw in keywords):
-                return field
+        """Return the field the BBS is asking for right now, else None.
+
+        A question is the last thing the BBS says before it waits, and it
+        ends in '>', ':' or '?' (or has a bare '>' on the line below). The
+        same words higher up are only text: a sysop's sign-on message that
+        listed "1. Your Name ... 4. Using the ZIP command" was taken for
+        the name question, so `bbs` was never sent (issue #12, 2027-01-01).
+        """
+        lines = [l.strip() for l in re.split(r"[\r\n]+", text) if l.strip()]
+        if not lines:
+            return None
+        if lines[-1] == ">":
+            # A sysop can word the question over more than one line.
+            asked = lines[-4:-1]
+        elif lines[-1][-1] in ">:?":
+            asked = lines[-1:]
+        else:
+            return None
+        for line in reversed(asked):
+            if self._registration_invite(line):
+                continue        # names a command, asks nothing
+            t = line.lower()
+            for field, keywords in self.REGISTRATION_PROMPTS:
+                if any(kw in t for kw in keywords):
+                    return field
         return None
 
     def _registration_invite(self, text: str) -> bool:
@@ -1762,7 +1782,10 @@ class BBSSession:
         # keeps asking "your name?" must not get answers on the air forever.
         # LinBPQ asks at most four questions (name, QTH, zip, home BBS).
         for _round in range(self.MAX_REGISTRATION_ROUNDS):
-            if by_command is None and self._registration_invite(current):
+            # A question being asked now goes first: a sign-on message above
+            # it may name the same commands.
+            if (by_command is None and not self._registration_field(current)
+                    and self._registration_invite(current)):
                 t = current.lower()
                 by_command = [
                     f for f, kws in self.REGISTRATION_PROMPTS
