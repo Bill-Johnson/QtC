@@ -1,5 +1,5 @@
-# QtC v1.0.0 — make_splash.py  (built 2026-12-31)
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# QtC v1.0.1 — make_splash.py  (built 2027-01-01)
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by

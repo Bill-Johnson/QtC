@@ -121,7 +121,7 @@ for want in [f"QtC {M.APP_VERSION}", f"built {M.BUILD_DATE}",
              "Compatible with: VARA HF, VARA FM, AX.25 packet",
              "(Direwolf, QtSoundModem), and Telnet.",
              "Emerging modems tested: Data2G, Mercury, VardeFM.",
-             "© 2025–2026 Bill Johnson, KC9MTP",
+             "© 2025–2027 Bill Johnson, KC9MTP",
              "Free software under the GNU GPL v3. No warranty."]:
     check(f"About shows: {want}", want in text)
 buttons = sorted(b.text() for b in dlg.findChildren(QPushButton))
