@@ -29,9 +29,9 @@ list. Each entry has:
 | Setting | What it is |
 |---|---|
 | **Name:**, **Callsign:** | Your label for the BBS, and its callsign with the right SSID (or none). |
-| **Transport:** | How you reach it: a VARA or other modem, Direwolf, (Qt)SoundModem, or Telnet. The fields below change to match. |
-| **Frequency (MHz):**, **Bandwidth:** | VARA modems. Use the BBS's bandwidth (Chapter 4). |
-| **Host:**, **Command port:** | VARA and similar modems: where the modem program is listening, usually this computer (`127.0.0.1`). |
+| **Transport:** | How you reach it: an RF modem, packet (Direwolf or (Qt)SoundModem), or Telnet. The fields below change to match. |
+| **Frequency (MHz):**, **Bandwidth:** | VARA and the emerging modems. Use the BBS's bandwidth (Chapter 4). |
+| **Host:**, **Command port:** | VARA and the emerging modems: where the modem program is listening, usually this computer (`127.0.0.1`). |
 | **Host:**, **Port:** | Telnet: the BBS's internet address and Telnet port, from the sysop. |
 | **Host:**, **AGW Port:**, **Channel:** | Direwolf and SoundModem: where the modem is, its AGW port, and which radio channel (Chapter 5). |
 | **Username:**, **Password:** | Telnet only: your login for this BBS. |
@@ -75,6 +75,7 @@ Scheduled connects to your Home BBS. Chapter 13.
 | **Connection:** | Which BBS List entry for your Home BBS to use. |
 | **Time zone:** | **Local** or **UTC**, for the times below. |
 | **Schedule** | **Once daily**, **Twice daily**, **Three times/day**, **Every _n_ hours** or **Custom times:**, at least 2 hours apart. For your own BBS over Telnet there's also **Every _n_ minutes**, from 10 up. |
+| **Countdown to the next run:** | **Small, in the status bar**, or **Large, in the toolbar**. |
 | **📖 Review Responsibility…** | Shows the radio responsibility text again. |
 
 ## ⚙️ App

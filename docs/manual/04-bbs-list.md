@@ -26,7 +26,7 @@ asks first). The table shows each entry's **Type**, **Name**, **Callsign**, **Fr
 
 | Field | What to put |
 |---|---|
-| **Name:** | Any name that helps you, e.g. `Club BBS`. It's what you'll pick from the toolbar. |
+| **Name:** | Any name that helps you, e.g. `Club BBS`. It's what you'll pick from the toolbar, which adds the callsign and transport by itself. |
 | **Callsign:** | The BBS's callsign, **with its SSID** if it has one, e.g. `N0BBS-1`. Ask the sysop; the SSID matters, because `N0BBS` and `N0BBS-1` can be different stations. |
 | **Transport:** | How you reach it. See "Which transport?" below. |
 | **Page limit (OP):** | Leave it at **20**. See below. |

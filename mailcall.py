@@ -1,8 +1,8 @@
-# QtC v1.1.0-dev — mailcall.py  (built 2026-12-31)
-# VARA BBS Client — A modern BBS client for LinBPQ/BPQ32 nodes
-# via VARA HF, VARA FM, and Telnet.
+# QtC v1.1.0-dev — mailcall.py  (built 2027-01-01)
+# QtC — A multi-modem BBS mail client for amateur radio.
+# Connects to LinBPQ/BPQ32 nodes over RF modems, packet, and Telnet.
 #
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -211,3 +211,59 @@ def status_text(next_at: datetime, now_at: datetime, mc: dict) -> str:
     h, m  = divmod(secs // 60, 60)
     tz_lbl = "UTC" if mc.get("time_zone", "local") == "utc" else "Local"
     return f"Next Mail-Call: {next_at.strftime('%H:%M')} {tz_lbl}  (in {h}h {m:02d}m)"
+
+
+# ── The countdown in the main window ─────────────────────────────────
+# "small": the line in the status bar, as always. "large": a block in the
+# toolbar. Small is the default: checks minutes apart would otherwise keep a
+# bright countdown running all day (Bill, 2027-01-01).
+INDICATORS = ("small", "large")
+
+# Under this, the large one turns amber. Not for checks minutes apart, which
+# would be amber most of the time.
+SOON_SECS = 5 * 60
+
+# validate()'s reasons, short enough for the toolbar. The tooltip has the
+# whole text.
+_SHORT_PROBLEM = (("no longer in BBS List", "BBS not in BBS List"),
+                  ("responsibility", "RF text not accepted"),
+                  ("minutes apart", "Check the schedule"))
+
+
+def indicator(cfg: dict) -> str:
+    """Which countdown to show; anything unknown is the small one."""
+    v = mail_call_cfg(cfg).get("indicator")
+    return v if v in INDICATORS else "small"
+
+
+def large_parts(cfg: dict, next_at, now_at, running: str = "",
+                retry: tuple = None):
+    """What the large countdown shows: (kind, small line, big line), or None
+    for nothing (Mail-Call off, or no next time).
+
+    kind: "ok", "soon", "run", "retry" or "bad".
+    running: the callsign a Mail-Call session is busy with, if any.
+    retry: (tries used, most tries, seconds left) between tries."""
+    mc = mail_call_cfg(cfg)
+    if not mc.get("enabled"):
+        return None
+    if retry:
+        used, most, secs = retry
+        m, s = divmod(max(0, int(secs)), 60)
+        return "retry", f"Mail-Call: {used} of {most} tries used", f"again in {m}:{s:02d}"
+    if running:
+        return "run", "Mail-Call", f"Checking {running}…"
+    _entry, err = validate(cfg)
+    if err:
+        short = next((t for k, t in _SHORT_PROBLEM if k in err), "See Settings")
+        return "bad", "Mail-Call can't run", short
+    if next_at is None:
+        return None
+    secs = max(0, int((next_at - now_at).total_seconds()))
+    h, m = divmod(secs // 60, 60)
+    left = (f"in {h}h {m:02d}m" if h else f"in {m} min" if m
+            else "in under 1 min")
+    tz = " UTC" if mc.get("time_zone", "local") == "utc" else ""
+    soon = secs < SOON_SECS and mc.get("schedule_mode") != "minutes"
+    return ("soon" if soon else "ok", "Next Mail-Call",
+            f"{next_at.strftime('%H:%M')}{tz} · {left}")

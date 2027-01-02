@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # QtC — offline test harness runner  (built 2026-09-20)
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # Development / QA only. Excluded from the release tarball and QtC.spec.
 #

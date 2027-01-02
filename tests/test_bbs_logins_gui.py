@@ -76,38 +76,34 @@ check("...and removed it from My Station",
 check("...and the club entry kept its own",
       [b for b in saved["bbs_list"] if b["name"] == "Club"][0]["telnet_user"] == "clubuser")
 
-# ── toolbar guard ──────────────────────────────────────────────────
-w.tb_stack.setCurrentIndex(1)
-for i in range(w.bbs_combo.count()):
-    if (w.bbs_combo.itemData(i) or {}).get("name") == "Club":
-        w.bbs_combo.setCurrentIndex(i)
-w.host_edit.setText("club.example.com"); w.port_edit.setText("8010")
-a = w._get_active_bbs_entry()
-check("same host:port -> entry's own login",
-      C.resolve_telnet_login(w.config, a)[:2] == ("clubuser", "club-pw"))
-w.host_edit.setText("other.example.com")
-a = w._get_active_bbs_entry()
-check("unknown host -> no login at all",
-      C.resolve_telnet_login(w.config, a) == ("", "", "none"))
-w.host_edit.setText("home.example.com")
-a = w._get_active_bbs_entry()
-check("host of another saved entry -> that entry's login",
-      C.resolve_telnet_login(w.config, a)[:2] == ("n0call", "station-pw"))
-w.host_edit.setText("club.example.com"); w.port_edit.setText("8011")
-a = w._get_active_bbs_entry()
-check("different port -> NOT the club password",
-      C.resolve_telnet_login(w.config, a)[1] != "club-pw")
+# ── toolbar: the entry picked is the login used ───────────────────
+def on(name):
+    for i in range(w.bbs_combo.count()):
+        if (w.bbs_combo.itemData(i) or {}).get("name") == name:
+            w.bbs_combo.setCurrentIndex(i)
+    return C.resolve_telnet_login(w.config, w._get_active_bbs_entry())
+
+
+check("Club -> its own login", on("Club")[:2] == ("clubuser", "club-pw"))
+check("Home -> its own login", on("Home")[:2] == ("n0call", "station-pw"))
+w.config["bbs_list"].append({"name": "Nologin", "callsign": "N0OTH",
+    "transport": "telnet", "host": "other.example.com", "telnet_port": 8010})
+w._reload_bbs_combo()
+check("no login saved -> none, never another BBS's",
+      on("Nologin") == ("", "", "none"), on("Nologin"))
 
 # ── Mail view refuses a Telnet connect with no login ──────────────
 shown = []
 QMessageBox.information = staticmethod(lambda *a, **k: shown.append(a[2]))
-w.host_edit.setText("other.example.com"); w.port_edit.setText("8010")
 w.stack.setCurrentIndex(w.VIEW_MAIL)
 w._on_connect()
 check("Mail view: no-login connect stopped with a message",
       shown and "No Telnet login is saved" in shown[0] and "other.example.com:8010" in shown[0], shown)
 check("Mail view: no session started", getattr(w, "worker", None) is None
       and w.btn_connect.isEnabled())
+
+w.config["bbs_list"].pop()           # the no-login one
+w._reload_bbs_combo()
 
 # ── Station Setup has no Telnet login ─────────────────────────────
 dlg = M.SettingsDialog(w.config, parent=w)

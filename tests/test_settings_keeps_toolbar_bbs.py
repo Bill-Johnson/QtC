@@ -68,9 +68,7 @@ def settings_ok(new_list, on, accept=True):
 
 
 def fields():
-    if w.tb_stack.currentIndex() == 1:
-        return w.telnet_call_edit.text()
-    return w.call_edit.text()
+    return w._get_active_bbs_entry()["callsign"]
 
 
 for e in LIST:
@@ -90,7 +88,7 @@ check("its callsign was edited: still on it, new callsign shown",
       got == "Second" and fields() == "N7NEW", (got, fields()))
 got = settings_ok([A, telnet("Second", "N0BBS-2", "b.example"), C, C2], B)
 check("changed to another connection type: still on it",
-      got == "Second" and w.tb_stack.currentIndex() == 1, got)
+      got == "Second" and w.bbs_combo.currentText().endswith("Telnet"), got)
 got = settings_ok([A, B, dict(C, freq="3.580"), C2], C)
 check("its frequency was edited: not its look-alike", got == "Third 80", got)
 

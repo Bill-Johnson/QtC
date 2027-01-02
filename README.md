@@ -7,16 +7,16 @@
 > or the [Releases page](https://github.com/Bill-Johnson/QtC/releases).
 > There are no downloads for `-dev` builds — **run it from a git clone** ([below](#get-the-dev-branch-run-from-a-git-clone)).
 >
-> **Right now `dev` is 1.1.0-dev: work toward the next release, 1.1.** It is 1.0.0 plus
+> **Right now `dev` is 1.1.0-dev: work toward the next release, 1.1.** It is 1.0.1 plus
 > the changes below. The full list is at the top of [VERSION](VERSION).
 
 > *QTC — Q-code for "I have messages for you."*
 
 QtC is a modern desktop BBS client for amateur radio operators.  
-It connects to LinBPQ / BPQ32 nodes via **VARA HF**, **VARA FM**, **AX.25 packet**  
-(through Direwolf or UZ7HO SoundModem / QtSoundModem), **Telnet**, and the emerging  
-open-source modems **Data2G**, **Mercury** and **VardeFM**. It handles mail download,  
-bulletin subscriptions, compose, send, address book, and a clean three-pane GUI.
+It connects to LinBPQ / BPQ32 nodes over RF modems, AX.25 packet and Telnet. Use  
+whichever modem your BBS runs: the ones QtC supports are listed under [Transports](#transports).  
+It handles mail download, bulletin subscriptions, compose, send, address book, and a  
+clean three-pane GUI.
 
 Developed by **Bill Johnson KC9MTP** — Valparaiso, Indiana.
 
@@ -27,6 +27,7 @@ Developed by **Bill Johnson KC9MTP** — Valparaiso, Indiana.
 - **Sending the Outbox:** the question names the BBS you're on, and you can turn it off with **Do not ask again**. QtC still asks on a BBS that isn't your Home BBS. The "saved to outbox" pop-up can be turned off too
 - **Signature** for new messages and replies, in **Settings → App**
 - **Mail-Call for sysops:** check your own BBS over Telnet as often as every 10 minutes
+- **Mail-Call countdown:** keep the small one in the status bar, or pick a large one in the toolbar, in **Settings → Mail-Call !!!**
 - **Move to Drafts** takes a message back out of the Outbox to fix or hold it
 - **Right-click a message** to reply. Reply now fills in **@ Home BBS** from your Address Book
 - **Settings → App** is grouped by kind of setting
@@ -170,7 +171,7 @@ with your OS, the modem and its version, what you did, and the Debug view text
 
 ![Inbox](screenshots/1_Inbox_v0.16.png)
 
-*Three-pane inbox — folder tree (Inbox, Drafts, Outbox, Sent, Notifications, Bulletins), message list and preview; the toolbar carries the BBS, Mode, Abort and the View dropdown*
+*Three-pane inbox — folder tree (Inbox, Drafts, Outbox, Sent, Notifications, Bulletins), message list and preview; the toolbar carries the BBS, Connect and the View dropdown*
 
 ![Bulletin folders](screenshots/2_Bulletins_v1.0.png)
 
@@ -237,8 +238,8 @@ with your OS, the modem and its version, what you did, and the Debug view text
 - **VARA FM** — packet-voice frequencies; same UI as HF. Narrow / Wide is set in VARA FM itself
 - **AX.25 packet** — 300 baud HF and 1200 baud VHF through **Direwolf** or **UZ7HO SoundModem / QtSoundModem**, using the modem's AGW port
 - **Telnet** — LAN / internet nodes; auto-disconnects after the mail check completes. Each Telnet BBS entry holds its own username and password (a login saved in My Station by an older QtC is moved into your Telnet entries automatically). With no login saved, connect from Terminal view and type it yourself. Telnet sends your login unencrypted, so use a password you don't use anywhere else. Passwords are kept in QtC's settings file (readable only by your account), or in the system keyring if you turn that on in Settings → App
-- **Emerging modems** — **Data2G**, **Mercury** and **VardeFM**, open-source modems that use VARA's control scheme, so each is simply another choice in the Mode and Transport drop-downs. Each BBS entry keeps its own modem, Host / Command port and timing, and QtC names the modem in the toolbar, the BBS List and the status line. A modem only talks to the same modem at the other station, not to VARA — so the BBS must run the same modem. See [Emerging Modems Setup](#emerging-modems-setup) and [dev_notes.txt](dev_notes.txt)
-- **Modem on another computer** — any modem (VARA HF / FM, Direwolf, SoundModem, Data2G, Mercury, VardeFM) can run on a different computer on your network. Put that computer's address in the BBS entry's **Host**, for example `192.168.1.50` instead of `127.0.0.1`. Many operators keep SoundModem or VARA on a separate Windows PC
+- **Emerging modems** — **Data2G**, **Mercury** and **VardeFM**, open-source modems that use VARA's control scheme, so each is simply another choice in the Transport drop-down. Each BBS entry keeps its own modem, Host / Command port and timing, and QtC names the modem in the toolbar, the BBS List and the status line. A modem only talks to the same modem at the other station, not to VARA — so the BBS must run the same modem. See [Emerging Modems Setup](#emerging-modems-setup) and [dev_notes.txt](dev_notes.txt)
+- **Modem on another computer** — any modem can run on a different computer on your network. Put that computer's address in the BBS entry's **Host**, for example `192.168.1.50` instead of `127.0.0.1`. Many operators keep the modem on a separate Windows PC
 - **PTT** — RTS or DTR on a serial port (both lines set low before QtC opens the port, so opening it does not key the radio), or **CAT PTT** through flrig or Hamlib rigctld, with a 35-second maximum-transmit safety release for every kind of PTT. This is mainly for VARA HF / FM, which leave keying to the client. The emerging modems key the radio themselves but can use QtC's PTT instead if you prefer. Packet modems always key the radio themselves
 
 ### Mail
@@ -254,7 +255,7 @@ with your OS, the modem and its version, what you did, and the Debug view text
 - **Category list straight from the BBS** — QtC runs the node's `LC` command on your first Home BBS connect and every 10 days after, and shows every category it carries, with message counts, as a checkable list; pick subscriptions from what the BBS actually offers instead of typing names blind. **🔄 Refresh now** updates it on demand: it connects to your Home BBS, fetches the list and hangs up (or, if you are already connected there, just fetches it)
 - **New-category alerts** — QtC remembers the known category set and drops a 🔔 Notifications entry whenever a brand-new category appears on your BBS
 - **Selection dialog with size estimates** — prune before pulling over slow RF
-- **First-visit backlog management** — only the newest few bulletins per category are kept on a new install (2 on VARA HF and packet, 3 on the roomier VARA FM / Telnet paths); skipped bulletins are tombstoned and never reappear
+- **First-visit backlog management** — only the newest few bulletins per category are kept on a new install (2 on HF modems and packet, 3 on the roomier FM-modem / Telnet paths); skipped bulletins are tombstoned and never reappear
 - 120-day tombstone cleanup on every launch
 
 ### Notifications
@@ -268,8 +269,8 @@ with your OS, the modem and its version, what you did, and the Debug view text
 - 2-hour minimum guardrail; refuses to enable until your Home BBS has been visited at least once so the first unattended fire isn't a giant backlog
 - Over RF, an acceptance dialog spells out what running a radio on a timer means. **Check §97.221 before you enable it** — unattended automatic operation is limited to certain segments, and QtC cannot see your dial frequency, so verifying it is yours to do
 
-### YAPP file transfer (RF)
-- Pull files from the BBS files area using the WA7MBL YAPP protocol over any RF modem: VARA HF / FM, AX.25 packet, Data2G, Mercury and VardeFM
+### YAPP file transfer
+- Pull files from the BBS files area using the WA7MBL YAPP protocol over any RF modem, packet included, or over Telnet
 - Stall-watchdog tuned for weak HF — no premature aborts at 61 bps
 - A file download cannot be stopped once it starts — the BBS has already committed the whole file to the link — so over RF QtC asks before the radio keys
 - Files saved to `~/.local/share/qtc/downloads/` (Linux / macOS) or `%APPDATA%\qtc\downloads\` (Windows) by default
@@ -284,7 +285,7 @@ with your OS, the modem and its version, what you did, and the Debug view text
 - Folder badges — Inbox (N new), Drafts (N), Outbox (N), Bulletins (N new), Notifications (N new)
 - **Keyboard-driven navigation** — Tab/Shift+Tab cycles folders → message list → reading pane; Enter opens the body, Esc returns to the list; F2/F3/F4 switch Mail/Terminal/Debug; single-key list actions (N new, R reply, D/Del delete, F search, M mark-all-read) plus Ctrl shortcuts that work anywhere. **Help → Keyboard Shortcuts (F1)** shows the full cheat sheet
 - **Character-set selector** — decode BBS content as UTF-8 (default), CP437 (DOS graphics), or CP850 (DOS Latin-1) in Settings → App, so box-drawing / line-art bulletins render correctly
-- **⏹ Abort button** — stop a mail or bulletin download that QtC is running and return the BBS to its command prompt with the BBS's own `A` command. You stay connected. It is greyed out during a YAPP file transfer, which cannot be stopped, and in Terminal view, where the **A** quick button does the same job
+- **Stop a download** — in Terminal view, type `a` or click the **A** quick button to stop a mail or bulletin download that QtC is running. You stay connected. What the BBS has already handed to the modem still arrives first. YAPP file transfers cannot be stopped
 - **View dropdown** — switch between Mail, Terminal and Debug from the toolbar, or with F2 / F3 / F4
 - **Message search** — real-time filter with scope dropdown and amber highlight in preview
 - **Multi-select delete** — Ctrl+click or Shift+click to act on multiple messages or bulletins
@@ -344,7 +345,7 @@ Once installed, launch QtC from your applications menu or type `qtc` in a termin
 
 **Pi notes:**
 - VARA HF does not run natively on Pi — most Pi users have the best luck with Pi-Apps and Winetricks
-- For a pure Telnet setup (LAN node), no VARA or PTT needed
+- For a pure Telnet setup (LAN node), no modem or PTT needed
 - PTT serial ports: `/dev/ttyUSB0`, `/dev/ttyACM0`, etc.
 - Serial port permission error? Run: `sudo usermod -aG dialout $USER` then log out and back in
 
@@ -406,7 +407,7 @@ If Windows shows *"Windows protected your PC"* — click **More info** → **Run
 This is expected for unsigned executables and only appears once.
 
 **Windows notes:**
-- VARA, Direwolf or SoundModem must be running before you click Connect in QtC
+- Your modem program must be running before you click Connect in QtC
 - Windows Firewall may ask to allow QtC on ports 8300/8301 — click **Allow access**
 - SoundModem on a separate Windows PC: set that PC's network to **Private** — SoundModem's firewall rule blocks Public networks, and QtC then cannot reach its AGW port
 - PTT serial ports show as `COM3`, `COM4`, etc. — select yours in **Settings → PTT**
@@ -458,7 +459,7 @@ launch — expect this once, not every time.
 After this first launch, double-clicking works normally.
 
 **macOS notes:**
-- VARA, Direwolf or SoundModem must be running before you click Connect in QtC
+- Your modem program must be running before you click Connect in QtC
 - PTT serial ports show as `/dev/cu.usbserial-*` or `/dev/cu.usbmodem*` — select yours
   in **Settings → PTT**
 - Config and messages are stored in `~/.local/share/qtc/` (same as Linux) and preserved
@@ -477,7 +478,7 @@ way as on Linux: `pip install -r requirements.txt` then `python3 main_window.py`
 
 1. Open **File → Settings → My Station** — enter callsign, name, QTH, and Home BBS
 2. Go to the **PTT** tab — for VARA, select the serial port and signal (RTS recommended for Digirig), or **CAT via flrig / rigctld** for a radio keyed over CAT. Click **OK**
-3. Open **File → BBS List** — add your BBS with its transport (VARA HF, VARA FM, Direwolf, (Qt)SoundModem, Telnet, or an emerging modem). A Telnet BBS gets its username and password here. Each entry also has a **Page limit (OP)**: keep it around 20 on slow HF, raise it (or 0 for off) on fast links
+3. Open **File → BBS List** — add your BBS with its transport (your modem, or Telnet). A Telnet BBS gets its username and password here. Each entry also has a **Page limit (OP)**: keep it around 20 on slow HF, raise it (or 0 for off) on fast links
 4. Click **OK**, then select your BBS from the dropdown, and click **⚡ Connect**
 5. After your first connect to your Home BBS, open **Settings → Bulletins** — QtC has already pulled the category list off the node. Tick the ones you want (SITREP, WX, …); **🔄 Refresh now** fetches a fresh list any time — it connects, gets the list and hangs up
 
@@ -543,7 +544,7 @@ themselves, but can use this too if you prefer. Packet modems always key the rad
 
 **Using more than one modem:** give each its own Command port (for example
 Data2G on 8310, Mercury on 8320) and make a BBS entry for each one. Picking
-the entry picks the modem, and its name shows in the toolbar **Mode** list,
+the entry picks the modem, and its name shows in the toolbar,
 the BBS List **Type** column and the status line.
 
 Measured settings, levels, timings and known quirks for each modem are in
@@ -591,7 +592,6 @@ sqlite3 ~/.local/share/qtc/data/messages.db "DELETE FROM bulletin_tombstones; DE
 - **CAT PTT:** flrig tested on the air on Windows 11 and Linux, rigctld on Linux (Xiegu X6100). Other radios — reports welcome
 - **Raspberry Pi:** not yet tested on a Pi; use 64-bit Raspberry Pi OS
 - YAPP **upload** not yet implemented (download only)
-- YAPP over **Telnet** is unreliable — use an RF modem for file transfer
 - A YAPP file download cannot be stopped once it has started
 - Windows exe and macOS app available as separate release assets — no Python required (see releases page). The macOS app comes in separate Apple Silicon and Intel downloads and is not notarized — see the macOS install section above for the Gatekeeper steps
 - `install.ps1` remains available for users who prefer running from source

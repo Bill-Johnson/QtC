@@ -43,6 +43,7 @@ def stub():
     s._get_active_bbs_entry = lambda: {"callsign": "N0CALL-1"}
     s.DESTRUCTIVE_BBS_CMDS  = MW.DESTRUCTIVE_BBS_CMDS
     s._confirm_destructive  = types.MethodType(MW._confirm_destructive, s)
+    s._mail_downloading = False
     return s
 
 fails = 0

@@ -1,7 +1,7 @@
 """The toolbar changes only when the user changes it (2026-12-31).
 
 A missed connect, Settings > OK, the BBS List window and Bulletins >
-Refresh now must all leave it as it was, hand edits included. Real
+Refresh now must all leave it on the same BBS. Real
 MainWindow, dialogs and workers; every address is a closed port on
 localhost, so each connect misses at once.
 """
@@ -84,52 +84,40 @@ for i in (1, 2, 3):
           popups and w._toolbar_state() == was, (popups, w._toolbar_state()))
 
 
-def by_hand():
+def pick(i=1):
     w.bbs_combo.setCurrentIndex(0)
-    w.bbs_combo.setCurrentIndex(1)
-    w.call_edit.setText("N0NEW-3")
-    w.bw_combo.setCurrentText("2300")
+    w.bbs_combo.setCurrentIndex(i)
     return w._toolbar_state()
 
 
 for name, dialog in (("Settings", settings), ("BBS List", bbs_list)):
-    was = by_hand()
-    dialog()
-    check(f"{name} OK: call and bandwidth changed by hand stay",
-          w._toolbar_state() == was, w._toolbar_state())
-    was = by_hand()
-    w.mode_combo.setCurrentText("VARA FM")
-    was = w._toolbar_state()
-    dialog()
-    check(f"{name} OK: mode changed by hand stays",
-          w._toolbar_state() == was, w._toolbar_state())
-    w.bbs_combo.setCurrentIndex(2)
-    w.host_edit.setText("other.example")
-    was = w._toolbar_state()
-    dialog()
-    check(f"{name} OK: Telnet address changed by hand stays",
-          w._toolbar_state() == was, w._toolbar_state())
-
-by_hand()
+    for i in (1, 2, 3):
+        was = pick(i)
+        dialog()
+        check(f"{name} OK: still on {LIST[i]['callsign']}",
+              w._toolbar_state() == was, w._toolbar_state())
+pick()
 
 
 def new_call(d):
     e = next(e for e in d._cfg["bbs_list"] if e["callsign"] == "N0BBS-2")
-    e["callsign"] = "N0BBS-9"
+    e["callsign"], e["bw"] = "N0BBS-9", "2300"
 
 
 keep = copy.deepcopy(w.config["bbs_list"])
 bbs_list(new_call)
-check("the entry itself was changed: the saved one shows",
-      w.call_edit.text() == "N0BBS-9" and w.bw_combo.currentText() == "500",
+check("the entry was changed: the new one shows, and is what gets called",
+      w.bbs_combo.currentText() == "N0BBS-2  —  N0BBS-9  —  VARA HF 2300"
+      and (w._get_active_bbs_entry()["callsign"],
+           w._get_active_bbs_entry()["bw"]) == ("N0BBS-9", "2300"),
       w._toolbar_state())
 w.config["bbs_list"] = keep
 w._reload_bbs_combo()
 
 
 def refresh(setup=lambda: None):
-    """Toolbar on N0BBS-2 with hand edits, then Refresh now (it misses)."""
-    was = by_hand()
+    """Toolbar on N0BBS-2, then Refresh now (it misses)."""
+    was = pick()
     w.config["app"]["last_bbs_index"] = 1
     setup()
     ended, during = [], []
@@ -143,7 +131,7 @@ def refresh(setup=lambda: None):
 
 was, during, ended = refresh()
 check("Refresh now calls the Home BBS", during == [0] and ended, (during, ended))
-check("...and the toolbar goes back, hand edits too",
+check("...and the toolbar goes back",
       w._toolbar_state() == was, w._toolbar_state())
 check("...and it isn't the BBS for the next start",
       w.config["app"]["last_bbs_index"] == 1, w.config["app"])

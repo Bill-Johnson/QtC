@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # QtC v0.15.0-beta — qtc_ctl.py  (built 2026-09-20)
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # Development / QA only — client for the --test-api control socket.
 # Not shipped in releases (see the pack excludes in CLAUDE.md).

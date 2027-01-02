@@ -1,5 +1,5 @@
 # BUILD_MAC.md — Building the QtC macOS app
-<!-- Copyright (C) 2025-2026 Bill Johnson, KC9MTP -->
+<!-- Copyright (C) 2025-2027 Bill Johnson, KC9MTP -->
 
 Builds `QtC.app` on macOS with PyInstaller, straight from a git clone of
 the repo. Mirrors [BUILD_WINDOWS.md](BUILD_WINDOWS.md) — read that first if

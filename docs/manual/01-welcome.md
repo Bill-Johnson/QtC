@@ -76,9 +76,9 @@ radio later.
 Copy this list and fill it in. You'll use the answers in Chapter 4.
 
 - What is the BBS's callsign, including the number after the dash (such as `N0BBS-1`)?
-- Which modes can I use: VARA HF, VARA FM, packet, or something else?
+- Which modems or modes can I use (VARA, Data2G, Mercury, VardeFM, packet, or something else)?
 - What frequency is each one on, and at what times?
-- For VARA, which bandwidth? For packet, which speed (such as 1200 baud)?
+- For an HF or FM modem, which bandwidth? For packet, which speed (such as 1200 baud)?
 - Is there Telnet access? If so, what are the address, port and login?
 - Do I need to be set up on the BBS before I connect?
 

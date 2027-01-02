@@ -99,15 +99,15 @@ def path(name, fn):
 path("BBS switch", lambda: w.bbs_combo.setCurrentIndex(1))
 path("Settings → OK (re-apply entry)",
      lambda: w._on_combo_changed(w.bbs_combo.currentIndex()))
-path("BW change", lambda: w._vara_set_bw(w.bw_combo.currentText()))
 path("end of a session", w._on_disconnected)
 path("recovery after an error", lambda: w._vara_recover(w._vara_ctrl.gen))
 
 w._vara_ctrl._sock = object()
 w._vara_was_linked = True
 bw_sent.clear()
-w._vara_set_bw("2300")
-check("already linked: BW change goes straight out", bw_sent == ["2300"], bw_sent)
+want = w._get_active_bbs_entry()["bw"]
+w._vara_set_bw()
+check("already linked: the BW goes straight out", want and bw_sent == [want], bw_sent)
 
 w.close()
 print("FAILURES: " + (", ".join(fails) if fails else "none"))

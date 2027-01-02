@@ -98,8 +98,10 @@ there too. In the Mail view picture above, it says **Mail**. This is Terminal vi
 
 ## Stopping
 
-- **⏹ Abort** stops a mail or bulletin download in progress and returns the BBS to its
-  prompt. You stay connected.
+- **`a`** stops a mail or bulletin download and returns the BBS to its prompt. Type it in
+  Terminal view and press **Enter**, or click the **A** quick button. You stay connected.
+  What the BBS has already handed to the modem still arrives first.
+  Whatever the modem is already sending still has to finish.
 - **✖ Disconnect** ends the session.
 
 ## Connect or Send / Receive?

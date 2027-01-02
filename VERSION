@@ -7,23 +7,23 @@ only place that records what changed and when.
 
 
 ========================================================================
-1.1.0-dev  (2026-12-31)  — development branch, not a release
+1.1.0-dev  (2027-01-01)  — development branch, not a release
 ========================================================================
 
 WHAT THIS IS
   The public dev branch on its way to 1.1. Run it from a git clone (see
   README.md); there are no release downloads for -dev builds. It is
-  1.0.0 plus the changes below.
+  1.0.1 plus the changes below.
 
 NEW
   - Mail-Call can check your own BBS every 10, 15, 20, 30 or 60 minutes
     over Telnet. The choice shows when the BBS has your own callsign.
-    Everything else keeps the 2-hour minimum. Asked for by a user.
+    Everything else keeps the 2-hour minimum.
   - Signature: Settings -> App -> Sending mail. QtC puts it in each new
     message when Compose opens, and in replies unless you turn that off.
-    Empty at first. Asked for by a user.
+    Empty at first.
   - Right-click a message to reply. In Drafts it opens the draft, and
-    in the Outbox it moves the message to Drafts. Asked for by a user.
+    in the Outbox it moves the message to Drafts.
   - "Do not show this again" on the "saved to outbox" pop-up, and "Tell
     me when a message is saved to my Outbox" in Settings -> App. With it
     off, the status line says so instead.
@@ -31,7 +31,7 @@ NEW
     sends your Outbox, and "Always ask me before sending my Outbox" in
     Settings -> App. QtC still asks unless you turn it off, and always
     on a BBS that isn't your Home BBS. Works for radio and Telnet.
-    Asked for by a user.
+   
   - That question now names the BBS you are connected to.
   - Move to Drafts: take a message back out of the Outbox to fix it or
     hold it.
@@ -42,12 +42,26 @@ NEW
     and Intel Macs. See BUILD_MAC.md. Contributed by K1PDX (pull request
     #11). Radio, PTT and modem use on a Mac still needs more testing.
     The Mac download starts with the 1.1 release.
+  - Mail-Call countdown: pick the small one in the status bar, as before,
+    or a large colored one in the toolbar. Settings -> Mail-Call !!!,
+    "Countdown to the next run". It starts on small.
+  - Wording: the program, README and manual now say "modem" where any
+    modem will do, and name one only where it matters. Nothing works
+    differently.
+  - After a YAPP download the Terminal view says it is ready for the
+    next command. Most BBSes don't repeat their prompt there.
 
 FIXED
-  - The toolbar stays as you left it. Saving Settings or the BBS List no
-    longer resets a mode, bandwidth, call or address changed by hand, and
-    Settings > Bulletins > Refresh now no longer leaves it on your Home
-    BBS or makes that the BBS QtC starts on.
+  - Get File via YAPP over a Telnet connection. It used to stop right
+    at the start, and would have damaged zips and pictures.
+  - Telnet login to a port that ends its lines with a bare CR (LinBPQ's
+    FBB port) took 15 seconds longer than it had to.
+  - Terminal view: typing a while QtC is downloading now stops the
+    download. It used to wait until the download was over.
+  - Mail-Call: the "retry" line could stay in the status bar for up to a
+    minute after the tries were over.
+  - Settings > Bulletins > Refresh now no longer leaves the toolbar on
+    your Home BBS or makes that the BBS QtC starts on.
   - After the computer woke from sleep, Mail-Call went through the
     checks it had missed. It now makes one.
   - Reply left "@ Home BBS" blank even when the sender was in the
@@ -59,6 +73,17 @@ FIXED
     a Mac. It came out tiny there. Found through pull request #11.
 
 CHANGED
+  - The toolbar's BBS list shows each BBS's name, callsign and transport,
+    for example "Club BBS - N0BBS-1 - VARA HF 2300". You no longer have
+    to put the transport in the name.
+  - The Mode, Call, BW, IP and Port boxes and the save button are gone
+    from the toolbar. Connect uses the BBS as saved. To change one, click
+    BBS List... next to the list.
+  - The toolbar has two rows, and the link light and status text are
+    bigger. In one row it was wider than the window QtC opens with. In a
+    small window, Disconnect was hidden behind a small arrow.
+  - The Abort button is gone. To stop a mail or bulletin download, type a
+    in Terminal view, or click the A quick button.
   - Settings > Bulletins > Refresh now: with several connections to your
     Home BBS, it uses the one in the toolbar, then the Connection picked
     in Settings > Mail-Call (which can be off), and otherwise asks. It
@@ -80,6 +105,23 @@ CHANGED
 DOCUMENTATION
   - CONTRIBUTING.md and a pull request checklist: how to report bugs,
     test, and send changes.
+
+
+========================================================================
+1.0.1  (2027-01-01)
+========================================================================
+
+WHAT THIS RELEASE IS
+  A bug-fix release for logging in to some BBSes. Nothing else changed.
+
+FIXED
+  - Login from Mail view (and Mail-Call) failed on a BBS whose sign-on
+    message talks about your name, QTH, zip or Home BBS, such as "answer
+    these 4 questions: 1. Your Name". QtC took that for the BBS asking a
+    new user for them, never sent its bbs command, and said "check
+    callsign and BBS address". It now answers only when the question is
+    the last thing the BBS has said. New users are still registered as
+    before. Reported in issue #12.
 
 
 ========================================================================

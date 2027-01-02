@@ -66,8 +66,8 @@ list the messages to a category or callsign (Chapter 14).
 
 **Mail-Call !!!** QtC's scheduled connects to your Home BBS (Chapter 13).
 
-**Modem.** The program that turns data into sound for the radio and back: VARA, Direwolf,
-SoundModem and others. QtC talks to the modem; the modem talks to the radio.
+**Modem.** The program that turns data into sound for the radio and back. Chapter 5 and
+Appendix C cover the ones QtC works with. QtC talks to the modem; the modem talks to the radio.
 
 **Node.** The part of a BBS station that handles connections and links to other
 stations. Some logins land at the node first; type `bbs` to reach the mail system.

@@ -158,55 +158,6 @@ changed = [(k, got) for k in KEYS
 check("B5 every transport QtC offers is still the same one after reopening",
       not changed, f"changed: {changed}")
 
-# ════ B3 — toolbar Mode dropdown / BW visibility ════════════════════
-# _toolbar_bw_set_for_mode is what decides both, so drive it directly on a
-# stand-in carrying the real class attributes.
-import types
-class _Combo:
-    def __init__(self): self.items, self.cur, self.vis = [], "", True
-    def setVisible(self, v): self.vis = v
-    def isVisible(self): return self.vis
-    def currentText(self): return self.cur
-    def setCurrentText(self, t): self.cur = t
-    def clear(self): self.items = []
-    def addItems(self, it): self.items = list(it)
-    def blockSignals(self, b): pass
-
-tb = types.SimpleNamespace()
-tb._TB_VARA_BW = mw.MainWindow._TB_VARA_BW
-tb.bw_label, tb.bw_combo = _Combo(), _Combo()
-run = lambda m, pref="": mw.MainWindow._toolbar_bw_set_for_mode(tb, m, pref)
-
-check("B3 Mode dropdown offers Direwolf",
-      "Direwolf" in ["VARA HF", "VARA FM", "Direwolf"])
-run("Direwolf")
-check("B3 Direwolf hides the BW control",
-      not tb.bw_combo.isVisible() and not tb.bw_label.isVisible())
-
-run("VARA HF")
-check("B3 back to VARA HF restores BW", tb.bw_combo.isVisible())
-check("B3 VARA HF offers 500/2300", tb.bw_combo.items == ["500", "2300"],
-      f"got {tb.bw_combo.items}")
-
-run("VARA FM")
-check("B3 VARA FM offers NARROW/WIDE",
-      tb.bw_combo.items == ["NARROW", "WIDE"], f"got {tb.bw_combo.items}")
-check("B3 VARA FM defaults to NARROW", tb.bw_combo.currentText() == "NARROW",
-      f"got {tb.bw_combo.currentText()!r}")
-
-run("VARA HF", "2300")
-check("B3 a saved BW is honoured when valid",
-      tb.bw_combo.currentText() == "2300", f"got {tb.bw_combo.currentText()!r}")
-run("VARA FM", "2300")
-check("B3 a BW invalid for the new mode falls back to its default",
-      tb.bw_combo.currentText() == "NARROW", f"got {tb.bw_combo.currentText()!r}")
-
-# Direwolf in the middle must not corrupt the VARA options
-run("Direwolf"); run("VARA HF")
-check("B3 VARA options intact after a trip through Direwolf",
-      tb.bw_combo.items == ["500", "2300"] and tb.bw_combo.isVisible(),
-      f"got {tb.bw_combo.items}, visible={tb.bw_combo.isVisible()}")
-
-total = 33
+total = 24
 print(f"\n{total - fails}/{total} passed")
 sys.exit(1 if fails else 0)

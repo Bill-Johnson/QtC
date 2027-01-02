@@ -35,7 +35,7 @@ radio by itself. Leave QtC's **PTT Mode** at **None**.
 ![VARA FM's PTT window, with COM selected](images/VaraFM_PTT_COM.png)
 
 **On Linux,** VARA FM runs under Wine or CrossOver, and its PTT list only shows COM ports.
-Appendix B.6 shows how to give your interface a COM number.
+Appendix B.5 shows how to give your interface a COM number.
 
 QtC can key the radio for VARA FM instead, the same way it does for VARA HF: set VARA
 FM's PTT to **VOX**, so VARA FM leaves the port alone, and set QtC's **PTT Mode** to
@@ -45,7 +45,7 @@ same COM port.
 ![VARA FM's PTT window, with VOX selected](images/VaraFM_PTT_VOX.png)
 
 **Linux users:** letting QtC key the radio is the easy way. QtC opens your interface
-under its Linux name, so you don't have to give Wine a COM port (Appendix B.6).
+under its Linux name, so you don't have to give Wine a COM port (Appendix B.5).
 
 ## VARA Terminal's PTT setting doesn't affect QtC
 

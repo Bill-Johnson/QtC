@@ -76,12 +76,7 @@ Keying over CAT takes a moment longer than a COM port line (about 0.2 s through 
 VARA handles that fine. This is for VARA HF, which has no PTT setting of its own. For
 VARA FM, use VARA FM's own PTT setting instead (Chapter 6).
 
-## B.5 Saving a BBS from the toolbar
-
-You can type a BBS's details straight into the toolbar (**Call:**, and for Telnet **IP:**
-and **Port:**) and click **💾** to save them as a new BBS List entry.
-
-## B.6 Linux: giving VARA a COM port under Wine or CrossOver
+## B.5 Linux: giving VARA a COM port under Wine or CrossOver
 
 On Linux, VARA runs under Wine or CrossOver. Its PTT setting (**VARA FM → Settings → PTT**,
 and VARA Terminal's) only lets you pick a **COM** port from a list, but Linux names your

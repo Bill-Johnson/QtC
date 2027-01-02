@@ -1,5 +1,5 @@
 # QtC v0.15.0-beta — qtc_test_api.py  (built 2026-10-01)
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # Development / QA only. Not imported unless QtC is started with
 # --test-api, and deliberately NOT listed in QtC.spec, so it never ships
@@ -332,7 +332,7 @@ class TestAPI(QObject):
                          if w._prog_detail.isVisible() else ""),
             "progress_pct": (w._prog_bar.value()
                              if w._prog_bar.isVisible() else -1),
-            "abort_enabled": w.btn_abort.isEnabled(),
+            "downloading": w._mail_downloading,
         }
 
     def _dispatch(self, verb, args):
@@ -492,8 +492,6 @@ class TestAPI(QObject):
             name = args.strip().lower()
             buttons = {
                 "send_receive": w.mail_view.btn_send_outbox,
-                "abort":        w.btn_abort,
-                "stop":         w.btn_abort,   # old name, kept for step files
                 "disconnect":   w.btn_disconnect,
                 "connect":      w.btn_connect,
             }

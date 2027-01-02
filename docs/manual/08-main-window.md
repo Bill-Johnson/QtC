@@ -17,23 +17,22 @@ The window has five parts:
 
 ## The toolbar
 
-From left to right:
+It has two rows, so everything fits even in a small window. The top row is for
+connecting: which BBS, and **⚡ Connect** and **✖ Disconnect** at the far right. The second row is the link light and what's happening now, with the view list at the
+far right.
 
 | Item | What it does |
 |---|---|
-| **BBS:** | Picks one of the BBSes you saved in **File → BBS List…** (Chapter 4). Picking one fills in the rest of the toolbar. |
-| **Mode:** | How to reach the BBS: VARA HF, VARA FM or another sound-card modem, or Direwolf / (Qt)SoundModem for AX.25 packet. Telnet entries show **Call:**, **IP:** and **Port:** here instead. |
-| **Call:** | The BBS's callsign, with its SSID (`N0BBS-1`). |
-| **BW:** | The modem's bandwidth. It must match the BBS. Packet modes hide it. |
-| **💾** | Saves what's in the toolbar as a new BBS entry. Handy after trying a different setting. |
+| **BBS:** | Picks one of your saved BBSes. Each shows its name, its callsign and how it connects, for example `Club BBS — N0BBS-1 — VARA HF 2300`. |
+| **BBS List…** | Opens the BBS List (Chapter 4), where you add, edit and remove BBSes. Same as **File → BBS List…**. |
 | **⚡ Connect** | Connects and does the whole job (Chapter 7). |
 | **✖ Disconnect** | Ends the session. |
-| **⏹ Abort** | Stops a download in progress. You stay connected. |
 | **●** and the text beside it | The link light and what's happening now (see below). |
 | View list (far right) | **📬 Mail**, **💻 Terminal** or **🔬 Debug**. Same as the **View** menu. |
 
-Normally you only touch **BBS:** and **⚡ Connect**. The other fields come from the BBS
-entry. Change them there, so the change sticks.
+QtC adds the transport and bandwidth by itself, so you don't need them in the name. If two
+entries would look the same, it adds the frequency too. To call the same BBS in two ways,
+such as Telnet and VARA HF, make an entry for each.
 
 ### The link light
 
@@ -119,7 +118,7 @@ To make the text bigger, change **Message font size:** in **Settings → ⚙️ 
 
 The bottom line shows what QtC is doing, in more detail than the toolbar. While
 messages download it shows progress, for example **3 / 7**. If **Mail-Call** is on, it shows
-when the next check will run (Chapter 13).
+when the next check will run, unless you've moved that to the toolbar (Chapter 13).
 
 ![The status bar with Mail-Call on, showing the next check](images/Mail_Call_Running.png)
 

@@ -1,16 +1,14 @@
 # 15. Downloading files (YAPP)
 
 Many BBSes keep a **Files** area: frequency lists, net schedules, how-to guides, small
-programs. QtC can download them over the radio with **YAPP**, the file-transfer method
+programs. QtC can download them with **YAPP**, the file-transfer method
 packet BBSes have used since the 1980s.
 
 QtC can download files. It can't upload them yet.
 
 ## What you need
 
-- **A radio connection.** YAPP over Telnet doesn't work reliably, so use a radio
-  connection for file downloads. (Over Telnet you can still show a text file with
-  `read`, below.)
+- **A connection to the BBS**, by radio or by Telnet.
 - **The Terminal view** (Chapter 14). Downloads are started from there.
 - **A BBS that offers files.** Not every BBS has a Files area.
 
@@ -43,9 +41,8 @@ You can also type the whole command yourself, without the button:
 
 ![The command read YAPP_HELP.txt typed by hand, and the file on screen](images/15_Read_Typed.png)
 
-The file isn't saved to your computer, but this works over Telnet too. To keep a copy,
-select the text in the Terminal view and paste it into a text editor. Better Telnet file
-downloads are on the list for a future version.
+The file isn't saved to your computer. To keep a copy, download it (below), or select the
+text in the Terminal view and paste it into a text editor.
 
 ## 2. Download it
 
@@ -97,7 +94,7 @@ view then counts the bytes as they arrive, for example:
 [YAPP] 508/925 bytes  (54%)
 ```
 
-**Abort** stays grayed out during a download, for the reason above. Let it finish.
+A file download can't be stopped, for the reason above. Let it finish.
 
 When it's done:
 
@@ -120,9 +117,6 @@ as `QTC_README_1.txt`, then `_2` and so on.
 | The BBS says the file wasn't found | Check the name against the `files` list, including upper and lower case and the ending (`.txt` and so on). Names with spaces can't be downloaded. |
 | **YAPP: timed out waiting for ENQ — BBS may not support YAPP or filename was not found** | The BBS never started sending. It may not offer YAPP downloads, or the name is wrong. |
 | **[YAPP] Error: …** in the Terminal view and **YAPP transfer failed** in the status line | The transfer broke off, usually because the link dropped. Nothing is saved; a half-finished file is thrown away. Try again when the path is better. |
-
-Over Telnet a YAPP download usually fails partway. Use a radio connection, or `read`
-for text files.
 
 The **Debug** view (Chapter 16) shows every step of the transfer, which helps if you
 need to ask for help.

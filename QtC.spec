@@ -1,5 +1,5 @@
 # QtC.spec — PyInstaller build spec for QtC Windows exe
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # Usage (run from the repo folder, in PowerShell — see BUILD_WINDOWS.md):
 #   py -3.13 -m PyInstaller --clean --noconfirm QtC.spec

@@ -59,7 +59,7 @@ other programs and products in this manual. Their names and trademarks belong to
 and are used here only to explain how QtC works with them. Pictures of other programs are
 shown for the same reason.
 
-This manual is © 2025–2026 Bill Johnson, KC9MTP. You may share and adapt its text and QtC
+This manual is © 2025–2027 Bill Johnson, KC9MTP. You may share and adapt its text and QtC
 pictures under the Creative Commons Attribution-ShareAlike 4.0 license (CC BY-SA 4.0): give
 credit, say what you changed, and keep the same license.
 <https://creativecommons.org/licenses/by-sa/4.0/>

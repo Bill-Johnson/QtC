@@ -1,22 +1,8 @@
-# QtC v1.1.0-dev — ptt.py  (built 2026-12-31)
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# QtC v1.1.0-dev — ptt.py  (built 2027-01-01)
+# QtC — A multi-modem BBS mail client for amateur radio.
+# Connects to LinBPQ/BPQ32 nodes over RF modems, packet, and Telnet.
 #
-# This program is free software: you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation, either version 3 of the License, or
-# (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program. If not, see <https://www.gnu.org/licenses/>.
-# VARA BBS Client — A modern BBS client for LinBPQ/BPQ32 nodes
-# via VARA HF, VARA FM, and Telnet.
-#
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -33,13 +19,13 @@
 # ---------------------------------------------------------------------------
 
 """
-ptt.py — PTT (Push-To-Talk) controller for VARA BBS Client
+ptt.py — PTT (Push-To-Talk) controller for QtC
 
 Handles keying the radio transmitter via serial port RTS/DTR signals,
-driven by PTT ON / PTT OFF commands received from VARA on the cmd port.
+driven by PTT ON / PTT OFF commands received from the modem on the cmd port.
 
 Supported PTT modes:
-    none    — No PTT control (VOX, or VARA handles it internally)
+    none    — No PTT control (VOX, or the modem handles it internally)
     rts     — Assert RTS high on serial port
     dtr     — Assert DTR high on serial port
     rts+dtr — Assert both RTS and DTR high
@@ -192,7 +178,7 @@ class PTTController(_TxWatchdog):
     """
     Controls TX/RX state via serial port RTS and/or DTR lines.
 
-    Thread-safe — tx() / rx() may be called from the VARA cmd-monitor thread.
+    Thread-safe — tx() / rx() may be called from the modem's cmd-monitor thread.
     """
 
     MODES = ("none", "rts", "dtr", "rts+dtr")
@@ -361,7 +347,7 @@ class PTTController(_TxWatchdog):
 
 # ── CAT PTT through a rig-control program ─────────────────────────────────────
 
-NET_TIMEOUT  = 2.0    # every flrig / rigctld call; tx()/rx() run on VARA's cmd thread
+NET_TIMEOUT  = 2.0    # every flrig / rigctld call; tx()/rx() run on the modem's cmd thread
 RX_ATTEMPTS  = 3      # unkey is the one that must not fail
 
 FLRIG_DEFAULT_PORT   = 12345

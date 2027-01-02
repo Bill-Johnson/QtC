@@ -1,5 +1,8 @@
-# QtC v1.1.0-dev — main_window.py  (built 2026-12-31)
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# QtC v1.1.0-dev — main_window.py  (built 2027-01-01)
+# QtC — A multi-modem BBS mail client for amateur radio.
+# Connects to LinBPQ/BPQ32 nodes over RF modems, packet, and Telnet.
+#
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -14,7 +17,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 APP_VERSION = "1.1.0-dev"  # keep in sync with header comment
-BUILD_DATE  = "2026-12-31"  # keep in sync with the header's "(built …)" date
+BUILD_DATE  = "2027-01-01"  # keep in sync with the header's "(built …)" date
 """
 QtC — Main Window (PyQt6)
 v0.2 — Quick-connect bar, auto-download, terminal swap button
@@ -33,16 +36,18 @@ from PyQt6.QtWidgets import (
     QTabWidget, QListWidget, QListWidgetItem, QCompleter,
     QProgressBar, QSpinBox, QFileDialog, QSplashScreen,
     QRadioButton, QButtonGroup, QGroupBox, QTimeEdit, QMenu, QScrollArea,
-    QPlainTextEdit
+    QPlainTextEdit, QStyle, QStyledItemDelegate, QStyleOptionViewItem,
+    QStyleOptionComboBox, QStylePainter
 )
 from PyQt6.QtCore import (Qt, QThread, pyqtSignal, QSize, QTimer, QTime,
-                          QObject, QEvent, QUrl, QItemSelectionModel)
-from PyQt6.QtGui import (QFont, QColor, QTextCursor, QPalette, QAction, QPixmap,
+                          QObject, QEvent, QUrl, QRect, QItemSelectionModel)
+from PyQt6.QtGui import (QFont, QColor, QPainter, QTextCursor, QPalette, QAction, QPixmap,
                          QShortcut, QKeySequence, QTextDocument, QDesktopServices)
 
 from transport import TelnetTransport
 from transport import VARA_MODEMS, vara_address, entry_vara_address
 from transport import bbs_entry_key, find_bbs_entry, follow_bbs_entry
+from transport import bbs_entry_labels, ready_bbs_entry
 from transport import ConnectCancelled
 
 # Help-menu links. They only open the user's web browser; QtC itself makes
@@ -234,6 +239,189 @@ class _NoteLabel(QLabel):
         h = int(doc.size().height()) + 1
         if h > 1 and self.height() != h:
             self.setFixedHeight(h)
+
+
+class _ElideLabel(QLabel):
+    """One line that ends in … when there isn't room, and never makes the
+    window or a toolbar row wider. text() is always the whole text."""
+
+    def minimumSizeHint(self):
+        return QSize(60, super().minimumSizeHint().height())
+
+    def sizeHint(self):
+        return self.minimumSizeHint()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        r = self.contentsRect()
+        self.style().drawItemText(
+            p, r, int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft),
+            self.palette(), self.isEnabled(),
+            self.fontMetrics().elidedText(
+                self.text(), Qt.TextElideMode.ElideRight, r.width()),
+            self.foregroundRole())
+
+
+class _MailCallBlock(QFrame):
+    """The large Mail-Call countdown, in the toolbar's second row. What it
+    says comes from mailcall.large_parts()."""
+    ICONS = {"ok": "📬", "soon": "📬", "run": "📡", "retry": "🔁", "bad": "⚠️"}
+    # kind: (back, text, border)
+    LIGHT = {"ok":    ("#e2f4e8", "#14532d", "#2f9e5c"),
+             "soon":  ("#fff1cc", "#6b4500", "#d99a00"),
+             "run":   ("#dceefd", "#0b4a78", "#2b87cc"),
+             "retry": ("#fff1cc", "#6b4500", "#d99a00"),
+             "bad":   ("#fde2e2", "#7f1d1d", "#cc3b3b")}
+    DARK  = {"ok":    ("#1f3d2b", "#a8e6bf", "#2fa866"),
+             "soon":  ("#46350f", "#ffd98a", "#e0a020"),
+             "run":   ("#173a57", "#a9d8ff", "#3b9be0"),
+             "retry": ("#46350f", "#ffd98a", "#e0a020"),
+             "bad":   ("#4a1f1f", "#ffb4b4", "#e05050")}
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("mcBlock")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(9, 1, 9, 1)
+        row.setSpacing(7)
+        self._icon, self._small, self._big = QLabel(), QLabel(), QLabel()
+        size = self.font().pointSizeF()
+        for lbl, pts, bold in ((self._icon, size + 4, False),
+                               (self._small, max(7.0, size - 2), False),
+                               (self._big, size + 1, True)):
+            f = lbl.font()
+            f.setPointSizeF(pts)
+            f.setBold(bold)
+            lbl.setFont(f)
+            lbl.setTextFormat(Qt.TextFormat.PlainText)
+        text = QVBoxLayout()
+        text.setContentsMargins(0, 0, 0, 0)
+        text.setSpacing(0)
+        text.addWidget(self._small)
+        text.addWidget(self._big)
+        row.addWidget(self._icon)
+        row.addLayout(text)
+        self.parts = None
+
+    def show_parts(self, parts, tip: str = ""):
+        """parts: mailcall.large_parts()'s answer. Drawn only on a change."""
+        self.setToolTip(tip)
+        if parts == self.parts:
+            return
+        self.parts = parts
+        if parts is None:
+            return
+        kind, small, big = parts
+        dark = self.palette().color(QPalette.ColorRole.Window).lightness() < 128
+        back, text, border = (self.DARK if dark else self.LIGHT)[kind]
+        self.setStyleSheet(
+            f"#mcBlock {{ background:{back}; border:1px solid {border}; "
+            f"border-radius:7px; }} #mcBlock QLabel {{ color:{text}; "
+            f"background:transparent; }}")
+        self._icon.setText(self.ICONS[kind])
+        self._small.setText(small)
+        self._big.setText(big)
+        self.setAccessibleName(f"{small}: {big}")
+
+
+class _BBSCombo(QComboBox):
+    """The toolbar's BBS list: name, call and transport.
+
+    Open, the three line up in columns. Closed and short of room, it is
+    the name that gets cut, never the transport: with several entries for
+    one BBS that is what tells them apart (Bill, 2026-12-31)."""
+
+    PARTS = Qt.ItemDataRole.UserRole + 1
+    SEP   = "  —  "
+    GAP   = 24
+
+    class _Columns(QStyledItemDelegate):
+        def paint(self, painter, option, index):
+            opt = QStyleOptionViewItem(option)
+            self.initStyleOption(opt, index)
+            opt.text = ""
+            style = self.parent().style()
+            style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt,
+                              painter, opt.widget)
+            on = bool(opt.state & QStyle.StateFlag.State_Selected)
+            painter.save()
+            painter.setFont(opt.font)
+            painter.setPen(opt.palette.color(
+                QPalette.ColorRole.HighlightedText if on
+                else QPalette.ColorRole.Text))
+            x = opt.rect.x() + 8
+            for text, w in zip(index.data(_BBSCombo.PARTS) or (),
+                               self.parent().column_widths()):
+                painter.drawText(
+                    QRect(x, opt.rect.y(), w, opt.rect.height()),
+                    int(Qt.AlignmentFlag.AlignVCenter
+                        | Qt.TextFlag.TextSingleLine),
+                    opt.fontMetrics.elidedText(
+                        text, Qt.TextElideMode.ElideRight, w - 8))
+                x += w
+            painter.restore()
+
+        def sizeHint(self, option, index):
+            return QSize(sum(self.parent().column_widths()) + 8,
+                         option.fontMetrics.height() + 8)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.setItemDelegate(self._Columns(self))
+
+    def set_entries(self, entries: list):
+        self.clear()
+        for entry, parts in zip(entries, bbs_entry_labels(entries)):
+            self.addItem(self.SEP.join(x for x in parts if x),
+                         userData=entry)
+            self.setItemData(self.count() - 1, parts, self.PARTS)
+        # With a placeholder set, Qt leaves a refilled list on nothing
+        self.setCurrentIndex(0 if entries else -1)
+
+    def column_widths(self) -> list:
+        fm = self.fontMetrics()
+        rows = [self.itemData(i, self.PARTS) or ("", "", "")
+                for i in range(self.count())]
+        wide = [max((fm.horizontalAdvance(r[k]) for r in rows), default=0)
+                + self.GAP for k in range(3)]
+        wide[0] = min(wide[0], 40 * fm.averageCharWidth())
+        return wide
+
+    def shown_text(self, width: int) -> str:
+        """What fits in `width`: the name is shortened first."""
+        fm, full = self.fontMetrics(), self.currentText()
+        parts = self.currentData(self.PARTS)
+        if not parts or fm.horizontalAdvance(full) <= width:
+            return full
+        rest = self.SEP.join(x for x in parts[1:] if x)
+        room = width - fm.horizontalAdvance(self.SEP + rest)
+        name = (fm.elidedText(parts[0], Qt.TextElideMode.ElideRight, room)
+                if parts[0] and room > 3 * fm.averageCharWidth() else "")
+        return fm.elidedText(self.SEP.join(x for x in (name, rest) if x),
+                             Qt.TextElideMode.ElideLeft, width)
+
+    def showPopup(self):
+        self.view().setMinimumWidth(
+            sum(self.column_widths()) + 8
+            + self.style().pixelMetric(
+                QStyle.PixelMetric.PM_ScrollBarExtent))
+        super().showPopup()
+
+    def paintEvent(self, event):
+        p = QStylePainter(self)
+        opt = QStyleOptionComboBox()
+        self.initStyleOption(opt)
+        p.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, opt)
+        if self.currentIndex() < 0:
+            opt.currentText = self.placeholderText()
+        else:
+            box = self.style().subControlRect(
+                QStyle.ComplexControl.CC_ComboBox, opt,
+                QStyle.SubControl.SC_ComboBoxEditField, self)
+            opt.currentText = self.shown_text(box.width() - 4)
+        p.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, opt)
 
 
 class _RememberSize:
@@ -2095,7 +2283,7 @@ class BulletinSelectDialog(_RememberSize, QDialog):
 
         # Warning
         warn = QLabel(
-            "⚠️  Bulletins can be large. At slow VARA speeds, downloading many "
+            "⚠️  Bulletins can be large. On slow RF links, downloading many "
             "at once may exceed your BBS session time limit and get cut off. "
             "Select only what you need.")
         warn.setWordWrap(True)
@@ -2734,7 +2922,7 @@ class SettingsDialog(_RememberSize, QDialog):
         first_connect_note = QLabel(
             "<i><b>First-time connects to your Home BBS:</b> the very "
             "first bulletin check is kept short on purpose — 2 newest "
-            "per category on VARA HF or packet, 3 on VARA FM or Telnet. Sorry, "
+            "per category on an HF modem or packet, 3 on an FM modem or Telnet. Sorry, "
             "RF just isn't 1 Gb/s fiber, and both the BBS and the "
             "frequency are shared with other ops.</i>")
         first_connect_note.setStyleSheet(
@@ -3217,14 +3405,22 @@ class SettingsDialog(_RememberSize, QDialog):
                 "border:1px solid #d4a84a; border-radius:4px; padding:8px; }")
         outer.addWidget(warn)
 
-        # The live "Next Mail-Call" countdown is shown in the main window
-        # status bar (bottom right). After saving Settings it reflects the
-        # new schedule. We don't duplicate it here because the values in
-        # this tab can be edited but not yet saved.
-        self.lbl_mc_next = QLabel(
-            "Next scheduled run is shown in the main window status bar.")
-        self.lbl_mc_next.setStyleSheet(f"color: {self._note_color}; font-size:11px;")
-        outer.addWidget(self.lbl_mc_next)
+        # Where the main window shows the live countdown. Here and not in the
+        # App tab: it's only for people who use Mail-Call (Bill, 2027-01-01).
+        # The countdown itself isn't shown here, because the values in this
+        # tab can be edited but not yet saved.
+        self.combo_mc_indicator = QComboBox()
+        self.combo_mc_indicator.addItem("Small, in the status bar", "small")
+        self.combo_mc_indicator.addItem("Large, in the toolbar", "large")
+        self.combo_mc_indicator.setCurrentIndex(
+            self.combo_mc_indicator.findData(mailcall.indicator(self._cfg)))
+        self.combo_mc_indicator.setToolTip(
+            "Where the main window shows the next scheduled run")
+        next_row = QHBoxLayout()
+        next_row.addWidget(QLabel("Countdown to the next run:"))
+        next_row.addWidget(self.combo_mc_indicator)
+        next_row.addStretch()
+        outer.addLayout(next_row)
 
         outer.addStretch()
 
@@ -3592,7 +3788,7 @@ class SettingsDialog(_RememberSize, QDialog):
 
     # ── Responsibility acceptance ──────────────────────────────────
     #
-    # Acceptance is required only for RF transports (VARA HF/FM) because
+    # Acceptance is required only for RF transports (any modem) because
     # those key a radio unattended. Telnet connections need no acceptance —
     # no PTT, no antenna, no RF safety surface.
 
@@ -4077,7 +4273,7 @@ class SettingsDialog(_RememberSize, QDialog):
             if self._mc_transport_class(selected_entry) == "rf" \
                     and not self._mc_already_accepted_rf():
                 QMessageBox.warning(self, "Mail-Call !!!",
-                    "You have selected an RF (VARA or packet) connection but have not "
+                    "You have selected an RF connection but have not "
                     "accepted the RF responsibility text.\n\n"
                     "On the Mail-Call !!! tab, toggle the Enable checkbox off, "
                     "then back on, to see the RF responsibility prompt.")
@@ -4094,6 +4290,7 @@ class SettingsDialog(_RememberSize, QDialog):
             "every_n_hours": self.spin_mc_every.value(),
             "every_n_minutes": self.combo_mc_minutes.currentData(),
             "custom_times":  custom_times,
+            "indicator":     self.combo_mc_indicator.currentData(),
             "bbs_key":       (self._mc_entry_key(selected_entry)
                               if selected_entry else None),
             # Seen or picked by the user, or only the first in the list?
@@ -4159,10 +4356,10 @@ class BBSListDialog(_RememberSize, QDialog):
     Cancel changes nothing. The caller applies and saves on Accept."""
 
     # ── BBS List table: column layout ──────────────────────────────
-    # Type-grouped columns. VARA entries fill Freq/BW (Host/Port show em-
+    # Type-grouped columns. RF modem entries fill Freq/BW (Host/Port show em-
     # dash); Telnet entries fill Host/Port (Freq/BW show em-dash). Makes
-    # the table self-documenting for new VARA users — no confusion about
-    # why a VARA row has an empty Host cell.
+    # the table self-documenting for new users — no confusion about
+    # why a modem row has an empty Host cell.
     _BBS_COLS = ["Type", "Name", "Callsign", "Freq", "BW",
                  "Host", "Port", "Notes"]
     _BBS_TRANSPORT_LABEL = {
@@ -4881,6 +5078,10 @@ class MailCallScheduler(QObject):
         set_status_paused(False) + refresh().
         """
         self._status_paused = paused
+        if not paused:
+            # The retry text is showing now: send ours again even if it's the
+            # same as before, or the old retry line stays up to a minute.
+            self._last_status = None
 
     def start(self):
         self._refresh()
@@ -5016,7 +5217,7 @@ class MainWindow(QMainWindow):
         self._current_row_id = None
         self._current_row_folder = ""
 
-        # Persistent lightweight VARA command connection for pre-session config
+        # Persistent lightweight modem command connection for pre-session config
         from transport import VaraControl
         vara_cfg = self.config.get("vara", {})
         self._vara_ctrl = VaraControl(
@@ -5050,6 +5251,7 @@ class MainWindow(QMainWindow):
         self.resize(1120, 720)
 
         self._build_menu()
+        self._mail_downloading = False      # see _on_progress
         self._build_toolbar()
         self._build_central()
         self._build_statusbar()
@@ -5058,7 +5260,7 @@ class MainWindow(QMainWindow):
         # worker.session is set the moment the session is constructed,
         # before connect_and_login() runs, so it is NOT the same thing and
         # cannot stand in for this. Written in exactly four places:
-        # _on_connected (True), _on_disconnected / _on_error / the VARA
+        # _on_connected (True), _on_disconnected / _on_error / the modem
         # recovery timer (False). Until v0.15.0 this state was carried by
         # the enabled flag of a permanently hidden Refresh button, read
         # back through getattr — so deleting that button would have left
@@ -5074,8 +5276,8 @@ class MainWindow(QMainWindow):
         self._pending_outbox  = False   # outbox ready, waiting for Mail view switch
         self._send_total      = 0
         self._send_current    = 0
-        self._last_disconnect_time = 0.0   # used to add extra VARA reset delay
-        self._last_link_bps   = 0          # last seen VARA link speed for estimates
+        self._last_disconnect_time = 0.0   # used to add extra modem reset delay
+        self._last_link_bps   = 0          # last seen modem link speed for estimates
         self._link_stats      = {}         # {"bps": int, "sn": float} for the status bar
         self._post_lc_action  = None   # callable to run after sig_categories_ready
         # Settings → Bulletins → Refresh now (see bull_refresh_categories)
@@ -5110,11 +5312,10 @@ class MainWindow(QMainWindow):
         self._mc_scheduler.sig_fire.connect(self._mc_handle_fire)
         self._mc_scheduler.sig_status.connect(self._mc_update_status)
         self._mc_scheduler.sig_skipped.connect(self._mc_handle_skipped)
-        self._mc_scheduler.start()
 
         # Mail-Call retry state. The scheduler fires sig_fire when a slot is
         # due; the handler then runs a combined-budget retry loop that counts
-        # both channel-busy detections AND VARA connect-failures against a
+        # both channel-busy detections AND modem connect-failures against a
         # single MC_MAX_TRIES budget. A wall-clock MC_SLOT_DEADLINE_SECS cap
         # rolls the slot over no matter what, preventing busy↔fail ping-pong.
         self._mc_active_entry   = None   # presence = "Mail-Call owns this connect"
@@ -5152,6 +5353,12 @@ class MainWindow(QMainWindow):
         self._mc_putback_timer  = QTimer(self)
         self._mc_putback_timer.setInterval(500)
         self._mc_putback_timer.timeout.connect(self._mc_put_toolbar_back)
+        # Redraws the large countdown; stopped while the small one is used.
+        self._mc_block_timer = QTimer(self)
+        self._mc_block_timer.setInterval(1000)
+        self._mc_block_timer.timeout.connect(self._mc_update_block)
+        # Last: its first status already uses the fields above.
+        self._mc_scheduler.start()
         self._restore_window_state()
 
     # ── Remembered sizes (2026-11-22) ─────────────────────────────
@@ -5292,6 +5499,8 @@ class MainWindow(QMainWindow):
 
     # ── Toolbar ───────────────────────────────────────────────────
 
+    _LIGHT_QSS = "color:{}; font-size:26px; padding:0 4px;"
+
     def _build_toolbar(self):
         tb = QToolBar("Connection")
         tb.setMovable(False)
@@ -5299,99 +5508,30 @@ class MainWindow(QMainWindow):
         tb.setStyleSheet("QToolBar { spacing: 4px; padding: 3px; }")
         self.addToolBar(tb)
 
-        # ── BBS dropdown (shared by both panels) ───────
+        # ── Which BBS ──────────────────────────────────
+        # Name, call and transport, and nothing to edit here: the saved
+        # entry is what gets called. Mode, Call, BW, IP, Port and 💾 went
+        # on 2026-12-31 (Bill: nobody edits those all the time).
         tb.addWidget(QLabel(" BBS: "))
-        self.bbs_combo = QComboBox()
-        self.bbs_combo.setMinimumWidth(200)
-        self.bbs_combo.setToolTip("Select a saved BBS station")
+        self.bbs_combo = _BBSCombo()
+        self.bbs_combo.setMinimumWidth(120)     # wider when there's room
+        self.bbs_combo.setPlaceholderText("Add one in BBS List…")
+        self.bbs_combo.setToolTip("The BBS to connect to, and how")
         self._reload_bbs_combo()
         self.bbs_combo.currentIndexChanged.connect(self._on_combo_changed)
         tb.addWidget(self.bbs_combo)
 
-        tb.addSeparator()
+        self.btn_bbs_list = QPushButton("BBS List…")
+        self.btn_bbs_list.setToolTip("Add, edit or remove BBSes")
+        self.btn_bbs_list.clicked.connect(lambda: self._on_bbs_list())
+        tb.addWidget(self.btn_bbs_list)
 
-        # ── Stacked panel: VARA (0) / Telnet (1) ───────
-        self.tb_stack = QStackedWidget()
-        self.tb_stack.setFixedHeight(28)
+        spacer = QWidget()
+        spacer.setSizePolicy(QSizePolicy.Policy.Expanding,
+                             QSizePolicy.Policy.Preferred)
+        tb.addWidget(spacer)
 
-        # ── Panel 0: VARA ──────────────────────────────
-        vara_panel = QWidget()
-        vara_layout = QHBoxLayout(vara_panel)
-        vara_layout.setContentsMargins(0, 0, 0, 0)
-        vara_layout.setSpacing(4)
-
-        vara_layout.addWidget(QLabel("Mode:"))
-        self.mode_combo = QComboBox()
-        self._fill_mode_combo()
-        self.mode_combo.setFixedWidth(
-            self.mode_combo.fontMetrics().horizontalAdvance("(Qt)SoundModem") + 36)
-        self.mode_combo.setToolTip(
-            "RF modem — VARA (or a VARA-compatible modem), or "
-            "Direwolf / (Qt)SoundModem for AX.25 packet")
-        self.mode_combo.currentTextChanged.connect(self._on_mode_changed)
-        vara_layout.addWidget(self.mode_combo)
-
-        vara_layout.addWidget(QLabel("  Call:"))
-        self.call_edit = QLineEdit()
-        self.call_edit.setFixedWidth(88)
-        self.call_edit.setPlaceholderText("N0CALL-1")
-        self.call_edit.setToolTip("BBS callsign to connect to over RF")
-        vara_layout.addWidget(self.call_edit)
-
-        self.bw_label = QLabel("  BW:")   # hidden with bw_combo for packet
-        vara_layout.addWidget(self.bw_label)
-        self.bw_combo = QComboBox()
-        # Populated lazily by _toolbar_bw_set_for_mode — HF starts with
-        # 500/2300 kHz options, FM swaps in NARROW/WIDE when picked.
-        # Width fits "NARROW" + arrow without clipping.
-        self.bw_combo.setFixedWidth(110)
-        self.bw_combo.setToolTip("Modem bandwidth — must match the BBS node setting")
-        self.bw_combo.currentTextChanged.connect(lambda bw: self._vara_set_bw(bw))
-        vara_layout.addWidget(self.bw_combo)
-        self._toolbar_bw_set_for_mode("VARA HF", preferred="")
-
-        self.tb_stack.addWidget(vara_panel)   # index 0
-
-        # ── Panel 1: Telnet ────────────────────────────
-        telnet_panel = QWidget()
-        telnet_layout = QHBoxLayout(telnet_panel)
-        telnet_layout.setContentsMargins(0, 0, 0, 0)
-        telnet_layout.setSpacing(4)
-
-        telnet_layout.addWidget(QLabel("Call:"))
-        self.telnet_call_edit = QLineEdit()
-        self.telnet_call_edit.setFixedWidth(88)
-        self.telnet_call_edit.setPlaceholderText("N0CALL-1")
-        self.telnet_call_edit.setToolTip("BBS callsign")
-        telnet_layout.addWidget(self.telnet_call_edit)
-
-        telnet_layout.addWidget(QLabel("  IP:"))
-        self.host_edit = QLineEdit()
-        self.host_edit.setFixedWidth(130)
-        self.host_edit.setPlaceholderText("IP or hostname")
-        self.host_edit.setToolTip("IP address or hostname")
-        telnet_layout.addWidget(self.host_edit)
-
-        telnet_layout.addWidget(QLabel("  Port:"))
-        self.port_edit = QLineEdit()
-        self.port_edit.setFixedWidth(50)
-        self.port_edit.setPlaceholderText("8010")
-        self.port_edit.setToolTip("Telnet port")
-        telnet_layout.addWidget(self.port_edit)
-
-        self.tb_stack.addWidget(telnet_panel)  # index 1
-
-        tb.addWidget(self.tb_stack)
-
-        # ── Save / Connect / Disconnect (shared) ───────
-        tb.addSeparator()
-
-        self.btn_save_bbs = QPushButton("💾")
-        self.btn_save_bbs.setFixedWidth(30)
-        self.btn_save_bbs.setToolTip("Save current settings as a new BBS entry")
-        self.btn_save_bbs.clicked.connect(self._on_save_bbs)
-        tb.addWidget(self.btn_save_bbs)
-
+        # Anchored at the far right: they never move (Bill, 2026-12-31).
         self.btn_connect    = QPushButton("⚡ Connect")
         self.btn_disconnect = QPushButton("✖ Disconnect")
         self.btn_disconnect.setEnabled(False)
@@ -5400,54 +5540,39 @@ class MainWindow(QMainWindow):
         tb.addWidget(self.btn_connect)
         tb.addWidget(self.btn_disconnect)
 
-        # Stop a slow download without dropping the link: interrupts the
-        # read and sends 'A' to the BBS to return to the command prompt.
-        # Hidden until a download is actually running (see _on_progress).
-        # "Abort" is what the BBS itself calls this — `A` is BPQ's
-        # abort-paged-output command (Bill, 2026-09-23). Naming the button
-        # after the command means the button and the command list agree.
-        self.btn_abort = QPushButton("⏹ Abort")
-        self.btn_abort.setToolTip(self._ABORT_TIP)
-        self.btn_abort.setStyleSheet(
-            "QPushButton { background-color:#5a2a2a; color:#ffcccc; "
-            "border:1px solid #aa4444; }"
-            "QPushButton:disabled { background-color:transparent; "
-            "color:#777777; border:1px solid #555555; }")
-        self.btn_abort.clicked.connect(self._on_abort)
-        # Always visible so it's easy to find; enabled only while a download
-        # is actually running (see _on_progress). Greyed-out at rest tells
-        # the user the capability exists.
-        self.btn_abort.setEnabled(False)
-        tb.addWidget(self.btn_abort)
+        # ── Second row: what the link is doing, and the view ──────
+        # One row needed 1305 px and QtC opens at 1120. Qt hides what
+        # doesn't fit behind a small », and at the smallest window that
+        # was Disconnect itself (2026-12-31). Everything must fit at the
+        # minimum size: tests/test_toolbar_fit.py.
+        self.addToolBarBreak()
+        tb2 = QToolBar("Link")
+        tb2.setMovable(False)
+        tb2.setStyleSheet("QToolBar { spacing: 5px; padding: 3px; }")
+        tb2.toggleViewAction().setVisible(False)    # never hidden by a menu
+        self.addToolBar(tb2)
+        self._tb_link = tb2
 
-        # A hidden "🔄 Refresh" button lived here. It was made invisible on
-        # 2026-09-20 — in Terminal / Debug view you type `lm` yourself, and
-        # asking QtC to fetch mail is what Mail view is for — but it stayed
-        # in the toolbar because its enabled flag had become the app's
-        # is-logged-in state. That state is now self._logged_in, and the
-        # button is gone with its handler (Bill, 2026-09-23). Send / Receive
-        # is the one button for "get my mail".
-
-        tb.addSeparator()
-
-        # ── Connection indicator ───────────────────────
         self.conn_light = QLabel("●")
-        self.conn_light.setStyleSheet("color:#888888; font-size:18px;")
-        self.conn_label = QLabel("  Not connected")
+        self.conn_light.setStyleSheet(self._LIGHT_QSS.format("#888888"))
+        tb2.addWidget(self.conn_light)
+
+        # Also shows "3 / 7 downloading" during operations
+        self.conn_label = _ElideLabel("Not connected")
         self.conn_label.setTextFormat(Qt.TextFormat.PlainText)  # may show BBS text
-        self.conn_label.setMinimumWidth(120)
-        self.conn_label.setMaximumWidth(480)
-        self.conn_label.setStyleSheet("padding-right: 4px;")
-        tb.addWidget(self.conn_light)
-        tb.addWidget(self.conn_label)
+        f = self.conn_label.font()
+        f.setBold(True)
+        f.setPointSizeF(f.pointSizeF() + 2)
+        self.conn_label.setFont(f)
+        self.conn_label.setSizePolicy(QSizePolicy.Policy.Expanding,
+                                      QSizePolicy.Policy.Preferred)
+        tb2.addWidget(self.conn_label)
 
-        # ── Spacer ────────────────────────────────────
-        spacer = QWidget()
-        spacer.setSizePolicy(QSizePolicy.Policy.Expanding,
-                             QSizePolicy.Policy.Preferred)
-        tb.addWidget(spacer)
-
-        # Progress shown in conn_label during operations (no separate widget needed)
+        # Mail-Call countdown, when "Large" is picked on the Mail-Call tab.
+        # A toolbar hides a widget through its action.
+        self._mc_block = _MailCallBlock()
+        self._mc_block_action = tb2.addWidget(self._mc_block)
+        self._mc_block_action.setVisible(False)
 
         # View picker — one dropdown in place of the old Terminal and Debug
         # toggle buttons (Bill, 2026-09-23). It also gives the toolbar a Mail
@@ -5462,9 +5587,9 @@ class MainWindow(QMainWindow):
         self.view_combo.addItem("💻  Terminal", self.VIEW_TERMINAL)
         self.view_combo.addItem("🔬  Debug",    self.VIEW_DEBUG)
         self.view_combo.currentIndexChanged.connect(self._on_view_combo)
-        tb.addWidget(self.view_combo)
+        tb2.addWidget(self.view_combo)
 
-        # Populate fields from first entry (or last used)
+        # The BBS last connected to, or the first
         last_idx = self.config.get("app", {}).get("last_bbs_index", 0)
         if last_idx and last_idx < self.bbs_combo.count():
             self.bbs_combo.setCurrentIndex(last_idx)
@@ -5519,7 +5644,7 @@ class MainWindow(QMainWindow):
         self._prog_detail.setVisible(False)
         sb.addWidget(self._prog_detail, 1)
 
-        # VARA link info — SN, bitrate, BW — shown right side during connection
+        # Modem link info — SN, bitrate, BW — shown right side during connection
         self._vara_info_label = QLabel("")
         self._vara_info_label.setTextFormat(Qt.TextFormat.PlainText)  # may show BBS text
         self._vara_info_label.setStyleSheet(
@@ -5628,92 +5753,14 @@ class MainWindow(QMainWindow):
     def _reload_bbs_combo(self):
         self.bbs_combo.blockSignals(True)
         self.bbs_combo.clear()
-        for entry in self.config.get("bbs_list", []):
-            label = f"{entry['callsign']}  —  {entry.get('name', entry.get('host',''))}"
-            self.bbs_combo.addItem(label, userData=entry)
+        self.bbs_combo.set_entries(self.config.get("bbs_list", []))
         self.bbs_combo.blockSignals(False)
 
     def _on_combo_changed(self, index: int):
         entry = self.bbs_combo.itemData(index)
-        if not entry:
-            return
-        transport = entry.get("transport", "vara_hf")
-        is_telnet = (transport == "telnet")
-
-        # Switch stacked panel
-        self.tb_stack.setCurrentIndex(1 if is_telnet else 0)
-
-        if is_telnet:
-            self.telnet_call_edit.setText(entry.get("callsign", ""))
-            self.host_edit.setText(entry.get("host", ""))
-            self.port_edit.setText(str(entry.get("telnet_port", 8010)))
-        else:
-            mode_str = {**{k: p["name"] for k, p in VARA_MODEMS.items()},
-                        **AGW_MODEMS}.get(transport, "VARA FM")
-            self.mode_combo.blockSignals(True)
-            # Safety net: rebuild the list if the name is somehow missing.
-            if self.mode_combo.findText(mode_str) < 0:
-                self._fill_mode_combo(extra=mode_str)
-            self.mode_combo.setCurrentText(mode_str)
-            self.mode_combo.blockSignals(False)
-            self.call_edit.setText(entry.get("callsign", ""))
-            # Populate BW combo for the selected mode using the saved
-            # value when valid; the mode default otherwise.
-            saved_bw = entry.get("bw", "")
-            self._toolbar_bw_set_for_mode(mode_str, preferred=saved_bw)
+        if entry and entry.get("transport", "vara_hf") in VARA_MODEMS:
             self._vara_retarget()
-            self._vara_set_bw(self.bw_combo.currentText())
-
-    # VARA bandwidth dropdown options — mirrors _BBSEntryDialog so the
-    # toolbar and the entry dialog stay in sync. HF uses kHz numbers
-    # (BW500/BW2300 on the wire); FM uses bare NARROW/WIDE keywords.
-    # Modems with no bandwidth choice (VardeFM) are left out, which hides
-    # the BW control and keeps _vara_set_bw from sending anything.
-    _TB_VARA_BW = {p["name"]: (p["bw"], p["bw_default"])
-                   for p in VARA_MODEMS.values() if p["bw"]}
-
-    def _fill_mode_combo(self, extra: str = ""):
-        """(Re)build the toolbar Mode list: VARA-protocol modems, then packet.
-        Keeps the current choice when it is still offered."""
-        cur = self.mode_combo.currentText()
-        names = vara_modem_names(self.config, extra=extra or cur)
-        self.mode_combo.blockSignals(True)
-        self.mode_combo.clear()
-        self.mode_combo.addItems([*names, *AGW_MODEMS.values()])
-        if cur and self.mode_combo.findText(cur) >= 0:
-            self.mode_combo.setCurrentText(cur)
-        self.mode_combo.blockSignals(False)
-
-    def _toolbar_bw_set_for_mode(self, mode_str: str, preferred: str = ""):
-        """Repopulate the toolbar BW combo for the given VARA mode.
-
-        preferred is the value to select if it's valid for the new mode
-        (e.g. the saved bw on a BBS entry); otherwise the previous combo
-        text is kept if still valid, else the mode default.
-        """
-        is_vara = mode_str in self._TB_VARA_BW
-        # Packet has no bandwidth on QtC's side — hide the control
-        self.bw_label.setVisible(is_vara)
-        self.bw_combo.setVisible(is_vara)
-        if not is_vara:
-            return
-        opts, default = self._TB_VARA_BW[mode_str]
-        current = self.bw_combo.currentText()
-        pick = (preferred if preferred in opts else
-                current if current in opts else
-                default)
-        self.bw_combo.blockSignals(True)
-        self.bw_combo.clear()
-        self.bw_combo.addItems(opts)
-        self.bw_combo.setCurrentText(pick)
-        self.bw_combo.blockSignals(False)
-
-    def _on_mode_changed(self, mode_str: str):
-        # Swap BW dropdown options when the user toggles HF vs FM in the
-        # toolbar. Don't push to VARA here — the bw_combo change signal
-        # fires _vara_set_bw on its own once the new value is selected.
-        self._toolbar_bw_set_for_mode(mode_str)
-        self._vara_retarget()
+            self._vara_set_bw()
 
     def _modem_reset_secs(self, entry: dict, note: bool = False) -> float:
         """The pause a VARA-protocol modem gets after a session or a failed
@@ -5761,53 +5808,6 @@ class MainWindow(QMainWindow):
         self._vara_was_linked = False
         self._vara_link_soon()
 
-    def _on_save_bbs(self):
-        is_telnet = (self.tb_stack.currentIndex() == 1)
-        if is_telnet:
-            if not self.host_edit.text().strip():
-                QMessageBox.warning(self, "Missing Host", "Enter a hostname or IP address first.")
-                return
-        else:
-            if not self.call_edit.text().strip():
-                QMessageBox.warning(self, "Missing Callsign", "Enter the BBS callsign first.")
-                return
-        name, ok = QInputDialog.getText(self, "Save BBS", "Friendly name (e.g. Home Node):")
-        if not ok:
-            return
-        mode_str = self.mode_combo.currentText() if not is_telnet else "Telnet"
-        transport_map = {**VARA_BY_NAME,
-                         "Telnet": "telnet",
-                         **{v: k for k, v in AGW_MODEMS.items()}}
-        is_agw   = transport_map[mode_str] in AGW_MODEMS
-        active   = self._get_active_bbs_entry()
-        port_str = self.port_edit.text().strip()
-        new_entry = {
-            "name":        name.strip(),
-            "callsign":    (self.call_edit.text().strip().upper() if not is_telnet
-                            else self.telnet_call_edit.text().strip().upper()
-                                 or self.host_edit.text().strip().upper().split(".")[0]),
-            "transport":   transport_map[mode_str],
-            "vara_type":   (VARA_MODEMS[VARA_BY_NAME[mode_str]]["bw_style"]
-                            if mode_str in VARA_BY_NAME else None),
-            "bw":          (self.bw_combo.currentText()
-                            if not (is_telnet or is_agw)
-                               and mode_str in self._TB_VARA_BW else ""),
-            "host":        (self.host_edit.text().strip() if is_telnet else
-                            active.get("host") or "127.0.0.1" if is_agw else ""),
-            "agw_port":    active.get("agw_port", AGW_DEFAULT_PORT),
-            "agw_radio_port": active.get("agw_radio_port", 0),
-            "vara_host":   active.get("vara_host", "") if mode_str in VARA_BY_NAME else "",
-            "vara_cmd_port": active.get("vara_cmd_port") if mode_str in VARA_BY_NAME else None,
-            "telnet_port": int(port_str) if port_str.isdigit() else 8010,
-            "notes":       "",
-            "page_limit":  entry_page_limit(self.config, {}),
-        }
-        self.config.setdefault("bbs_list", []).append(new_entry)
-        save_config(self.config)
-        self._reload_bbs_combo()
-        self.bbs_combo.setCurrentIndex(self.bbs_combo.count() - 1)
-        QMessageBox.information(self, "Saved", f"{new_entry['callsign']} saved to your BBS list.")
-
     def _connected_entry(self) -> dict:
         """The BBS this session is on. _get_active_bbs_entry() reads the
         toolbar, which can be changed while connected."""
@@ -5834,78 +5834,20 @@ class MainWindow(QMainWindow):
         return home_call == conn_call
 
     def _get_active_bbs_entry(self):
-        is_telnet = (self.tb_stack.currentIndex() == 1)
-        base  = self.bbs_combo.currentData() or {}
-        entry = dict(base)
-        if is_telnet:
-            host     = self.host_edit.text().strip()
-            port_str = self.port_edit.text().strip()
-            call     = self.telnet_call_edit.text().strip().upper()
-            entry["transport"]   = "telnet"
-            entry["host"]        = host or entry.get("host", "127.0.0.1")
-            entry["telnet_port"] = int(port_str) if port_str.isdigit() else 8010
-            entry["callsign"]    = call or entry.get("callsign",
-                                       host.upper().split(".")[0])
-            # A BBS's own login belongs to its own host:port. If the
-            # toolbar now points somewhere else, use the saved Telnet entry
-            # for THAT address if there is one, else no login (type it in
-            # Terminal view) — never this entry's password sent elsewhere.
-            same = (base.get("transport") == "telnet"
-                    and base.get("host", "") == entry["host"]
-                    and int(base.get("telnet_port", 8010) or 8010)
-                        == entry["telnet_port"])
-            if not same:
-                for k in ("telnet_user", "password", "password_in_keyring",
-                          "login_id"):
-                    entry.pop(k, None)
-                for saved in self.config.get("bbs_list", []):
-                    if (saved.get("transport") == "telnet"
-                            and saved.get("host", "") == entry["host"]
-                            and int(saved.get("telnet_port", 8010) or 8010)
-                                == entry["telnet_port"]
-                            and credentials.has_own_login(saved)):
-                        for k in ("telnet_user", "password",
-                                  "password_in_keyring", "login_id"):
-                            if k in saved:
-                                entry[k] = saved[k]
-                        break
-        else:
-            mode_str = self.mode_combo.currentText()
-            call     = self.call_edit.text().strip().upper()
-            entry["callsign"]  = call or entry.get("callsign", "")
-            agw_key = {v: k for k, v in AGW_MODEMS.items()}.get(mode_str)
-            if agw_key:
-                if base.get("transport") != agw_key:
-                    # Selected entry is VARA/Telnet or the other modem —
-                    # its host/port aren't this modem's
-                    entry["host"]           = "127.0.0.1"
-                    entry["agw_port"]       = AGW_DEFAULT_PORT
-                    entry["agw_radio_port"] = 0
-                entry["transport"] = agw_key
-                entry["vara_type"] = None
-                entry["bw"]        = ""
-            else:
-                key = VARA_BY_NAME.get(mode_str, "vara_hf")
-                if base.get("transport") != key:
-                    entry.pop("vara_host", None)
-                    entry.pop("vara_cmd_port", None)
-                entry["transport"] = key
-                entry["vara_type"] = VARA_MODEMS[key]["bw_style"]
-                entry["bw"]        = (self.bw_combo.currentText()
-                                      if mode_str in self._TB_VARA_BW else "")
-        return entry
+        """The BBS picked in the toolbar, as saved and ready to connect."""
+        return ready_bbs_entry(self.bbs_combo.currentData())
 
     # ── VARA pre-session control ──────────────────────────────────
 
-    def _vara_set_bw(self, bw: str):
+    def _vara_set_bw(self):
         """
-        Send BW500 or BW2300 to VARA immediately via the persistent
-        VaraControl socket.  Silently re-opens the socket if it closed.
-        Called on BBS dropdown change and BW combo change so the
-        waterfall markers always reflect the selected entry.
+        Send the picked entry's bandwidth to the modem immediately via the
+        persistent VaraControl socket, so the waterfall markers always
+        reflect it. Links in the background if the socket is closed.
         """
-        if self.mode_combo.currentText() not in self._TB_VARA_BW:
-            return   # packet mode — nothing to tell VARA
+        bw = self._get_active_bbs_entry().get("bw")
+        if not bw:
+            return   # packet, Telnet, or a modem with no bandwidth choice
         # Not linked: don't open here (GUI thread; a closed VARA cost 4 s
         # on Windows). Start the background link now; _vara_relink_tick
         # sends the BW the moment it links.
@@ -5928,10 +5870,10 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(ms, self._vara_relink_tick)
 
     def _vara_relink_tick(self):
-        """Re-link VaraControl to VARA if it is not held. GUI thread.
+        """Re-link VaraControl to the modem if it is not held. GUI thread.
 
         Idle only: Connect enabled means no session, no connect in
-        progress and no post-error VARA recovery — the times QtC has
+        progress and no post-error modem recovery — the times QtC has
         deliberately let go of the port for VaraTransport."""
         # Follow the selected entry's modem address (cheap no-op when it
         # already matches) — also covers startup, when the first entry is
@@ -5940,10 +5882,10 @@ class MainWindow(QMainWindow):
         linked = self._vara_ctrl.is_open
         if linked and not self._vara_was_linked:
             # Just linked (by this timer or anywhere else): put the
-            # selected entry's bandwidth on VARA's waterfall.
+            # selected entry's bandwidth on the modem's waterfall.
             self.debug_view.append(
                 f"[SYS] Linked to {self._active_modem_name()}\n", "#888888")
-            self._vara_set_bw(self.bw_combo.currentText())
+            self._vara_set_bw()
         self._vara_was_linked = linked
         if (linked or self._vara_relink_busy
                 or (self._get_active_bbs_entry() or {}).get("transport")
@@ -5974,10 +5916,19 @@ class MainWindow(QMainWindow):
         transport = entry.get("transport", "vara_hf")
 
         if transport == "telnet" and not entry.get("host"):
-            QMessageBox.warning(self, "No Host", "Enter a hostname or IP address.")
+            QMessageBox.warning(self, "No Host",
+                "This BBS has no address saved. Click BBS List… in the "
+                "toolbar, pick it, click Edit and fill in its host.")
+            return
+        if self.bbs_combo.currentIndex() < 0:
+            QMessageBox.information(self, "No BBS yet",
+                "Your BBS List is empty. Click BBS List… in the toolbar "
+                "and add the BBS you want to connect to.")
             return
         if transport != "telnet" and not entry.get("callsign"):
-            QMessageBox.warning(self, "No Callsign", "Enter the BBS callsign to connect to.")
+            QMessageBox.warning(self, "No Callsign", 
+                "This BBS has no callsign saved. Click BBS List… in the "
+                "toolbar, pick it, click Edit and fill it in.")
             return
         # Mail view and Mail-Call log in by themselves, so they need a saved
         # login. Terminal / Debug view can go without: you type it there.
@@ -6352,12 +6303,9 @@ class MainWindow(QMainWindow):
         The bar stays on completed work, (current - 1) / total, so it
         reaches 100% only when everything really has gone. Text says what
         is happening; the bar says how much is behind you."""
-        # The Stop/abort button only makes sense while we're RECEIVING — it
-        # tells the BBS to quit sending. Show it during a download, hide it
-        # otherwise (sending/outbox or done).
-        self.btn_abort.setEnabled(op == "downloading")
+        # While this is on, a typed `a` stops the download (_on_terminal_cmd)
+        self._mail_downloading = op == "downloading" and total > 0
         if op == "done" or total == 0:
-            self.btn_abort.setEnabled(False)
             self._prog_bar.setVisible(False)
             self._prog_detail.setVisible(False)
             self.status_label.setVisible(True)
@@ -6366,7 +6314,7 @@ class MainWindow(QMainWindow):
         pct = int(max(0, current - 1) / total * 100)
         op_label = "downloading" if op == "downloading" else "sending"
         # Update conn_label to show progress — always visible in toolbar
-        self.conn_label.setText(f"  {current} / {total}  {op_label}")
+        self.conn_label.setText(f"{current} / {total}  {op_label}")
         # Status bar: hide plain label, show detail + progress bar
         self.status_label.setVisible(False)
         verb = "Downloading" if op == "downloading" else "Sending"
@@ -6377,40 +6325,28 @@ class MainWindow(QMainWindow):
         self._prog_bar.setVisible(True)
         self.debug_view.append(f"[SYS] {line}\n", "#8888ff")
 
-    # Abort covers mail and bulletins only. File downloads cannot be
-    # stopped: LinBPQ commits the whole file to the link the moment the
-    # transfer starts, so a cancel saved nothing but the partial file —
-    # the J7 runs (2026-09-23) cost minutes of airtime per try, and the
-    # session was unusable until the rest had arrived anyway. Greyed out
-    # with this reason for the whole of a YAPP transfer (Bill, 2026-09-28).
-    _ABORT_TIP = (
-        "Abort the mail or bulletin download in progress and return to\n"
-        "the BBS command prompt (sends 'A' to the BBS). You stay connected,\n"
-        "so you can disconnect cleanly or carry on.\n\n"
-        "File downloads cannot be aborted.")
-    _ABORT_TIP_YAPP = (
-        "File downloads cannot be aborted.\n\n"
-        "Once a file transfer starts, the BBS has already committed the\n"
-        "whole file to the link and keeps sending it whatever QtC does.\n"
-        "Stopping early would only throw away the part received so far.")
+    # The Abort button went on 2026-12-31 (Bill): modems finish sending what
+    # they already hold, so it rarely saved much. `a` in Terminal view stays.
+    # Mail and bulletins only. File downloads cannot be stopped: LinBPQ
+    # commits the whole file to the link the moment the transfer starts, so
+    # a cancel saved nothing but the partial file — the J7 runs (2026-09-23)
+    # cost minutes of airtime per try, and the session was unusable until
+    # the rest had arrived anyway (Bill, 2026-09-28).
 
-    def _on_abort(self):
-        """Abort button — bail out of a slow mail or bulletin download
+    def _abort_download(self):
+        """A typed `a` — bail out of a slow mail or bulletin download
         without dropping the link. Interrupts the worker's blocked read
         immediately; the download path then sends 'A' to the BBS and
-        resyncs to the command prompt, and the session stays up.
-
-        Never live during a YAPP file transfer — see _ABORT_TIP_YAPP."""
+        resyncs to the command prompt, and the session stays up."""
         if self.worker:
             self.worker.do_abort()
-        # Disable so a second click doesn't queue another abort; the progress
-        # 'done' update hides it once the resync finishes.
-        self.btn_abort.setEnabled(False)
+        self._mail_downloading = False      # a second `a` isn't another abort
         self.terminal.append("\n[aborting — returning to BBS prompt]\n",
                              "#ffaa55")
         self._set_status("Aborting…", connected=True)
 
     def _on_disconnected(self):
+        self._mail_downloading = False
         self.btn_connect.setEnabled(True)
         self.btn_disconnect.setEnabled(False)
         self._logged_in = False
@@ -6439,7 +6375,7 @@ class MainWindow(QMainWindow):
         self._vara_info_label.setText("")
         self._link_stats = {}
         # Mark that we just disconnected — _on_connect will apply
-        # a longer VARA reset delay if this was a remote disconnect
+        # a longer modem reset delay if this was a remote disconnect
         self._last_disconnect_time = __import__("time").time()
         # Mail-Call session (if any) is now over — any subsequent connect
         # from the toolbar must be treated as manual until the scheduler
@@ -6565,7 +6501,7 @@ class MainWindow(QMainWindow):
         self._remember_download_dir(save_dir)
 
         # A file transfer runs to completion once it starts — there is no
-        # Abort for it (see _ABORT_TIP_YAPP), and over RF that is real
+        # abort for it (see _abort_download), and over RF that is real
         # airtime: 5 KB is about 7 minutes at 300 baud (F2, 2026-09-28).
         # Say so before the radio keys, not after. Telnet is instant, so
         # it gets no dialog.
@@ -6598,13 +6534,11 @@ class MainWindow(QMainWindow):
             f"until the file starts or the BBS says why not.\n", "#00ccff")
         self._set_status(f"Waiting for the BBS to send {filename}…",
                          connected=True)
-        self.btn_abort.setEnabled(False)
-        self.btn_abort.setToolTip(self._ABORT_TIP_YAPP)
         self.worker.do_yapp_download(filename, save_dir)
 
     def _on_yapp_progress(self, done: int, total: int, filename: str):
-        """Update terminal with YAPP transfer progress. Abort stays greyed
-        out — a file transfer cannot be stopped (see _ABORT_TIP_YAPP)."""
+        """Update terminal with YAPP transfer progress. A file transfer
+        cannot be stopped (see _abort_download)."""
         if total > 0:
             pct = int(done / total * 100)
             self.terminal.append(
@@ -6615,18 +6549,19 @@ class MainWindow(QMainWindow):
 
     def _on_yapp_done(self, save_path: str, display_name: str):
         """Show completion notice in terminal."""
-        self.btn_abort.setEnabled(False)
-        self.btn_abort.setToolTip(self._ABORT_TIP)
         line = f"[YAPP] ✓ Saved: {save_path}\n"
         self.terminal.append(line, "#00ff88")
         self.debug_view.append(line, "#00ff88")
+        session = getattr(self.worker, "session", None)
+        if getattr(session, "download_prompt_missing", False):
+            self.terminal.append(
+                "Ready for the next command. (The BBS doesn't repeat its "
+                "prompt after a download.)\n", "#00ff88")
         self._set_status(f"File saved: {display_name}", connected=True)
 
     def _on_yapp_error(self, msg: str):
         """Show YAPP error in terminal — or a plain note when the user is
         the one who stopped it, which is not an error."""
-        self.btn_abort.setEnabled(False)
-        self.btn_abort.setToolTip(self._ABORT_TIP)
         if msg == _YAPP_ABORTED:
             line = "[YAPP] Transfer aborted — partial file discarded.\n"
             self.terminal.append(line, "#ffaa55")
@@ -6639,7 +6574,7 @@ class MainWindow(QMainWindow):
         self._set_status("YAPP transfer failed", connected=True)
 
     def _on_error(self, msg: str):
-        self.btn_connect.setEnabled(False)   # briefly disabled while VARA recovers
+        self.btn_connect.setEnabled(False)   # briefly disabled while the modem recovers
         self.btn_disconnect.setEnabled(False)
         self._logged_in = False
         self._lc_only_session = False
@@ -6650,7 +6585,7 @@ class MainWindow(QMainWindow):
 
         # If Mail-Call owns this attempt, suppress the modal popup (it would
         # block unattended operation) and trigger a retry — or roll over if
-        # the budget/deadline is exhausted. The 8-sec VARA recovery still
+        # the budget/deadline is exhausted. The modem recovery pause still
         # runs; by the time the retry fires (~3 min later) btn_connect is
         # long since re-enabled.
         if self._lc_refresh is not None:
@@ -6697,7 +6632,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(int(secs * 1000), lambda: self._vara_recover(gen))
 
     def _vara_recover(self, gen: int = None):
-        """Called ~8s after a connection error to re-enable connect and reclaim VARA.
+        """Called ~8s after a connection error to re-enable connect and reclaim the modem.
 
         gen: the link generation at the error. If a newer Connect has
         lent the port out since, this recovery is stale — do nothing, or
@@ -7857,6 +7792,12 @@ class MainWindow(QMainWindow):
             self.terminal.append(
                 "[Not connected — connect to a BBS first]\n", "#ff4444")
             return
+        if (cmd.strip().upper() in ("A", "ABORT")
+                and self._mail_downloading):
+            # QtC is downloading, so a command waits its turn until the
+            # download is over. This one has to stop it (2026-12-31).
+            self._abort_download()
+            return
         if not self._confirm_destructive(cmd):
             return
         self.worker.do_terminal_send(cmd)
@@ -7920,8 +7861,6 @@ class MainWindow(QMainWindow):
         old_list = self.config.get("bbs_list", [])
         old_mc   = dict(self.config.get("mail_call", {}) or {})
         picked   = self.bbs_combo.currentIndex()
-        was      = copy.deepcopy(self.bbs_combo.currentData())
-        state    = self._toolbar_state()
         dlg.apply_to(self.config)
         mc_off = mailcall.follow_list_edit(self.config, old_list, dlg.origins)
         # Same BBS in the toolbar as before, wherever it sits now, and the
@@ -7937,7 +7876,6 @@ class MainWindow(QMainWindow):
             self.bbs_combo.setCurrentIndex(moved(picked))
             self.bbs_combo.blockSignals(False)
         self._on_combo_changed(self.bbs_combo.currentIndex())
-        self._toolbar_after_save(was, state)
         self._mc_scheduler.refresh()
         if mc_off:
             QMessageBox.information(self, "Mail-Call !!! turned off",
@@ -7949,15 +7887,10 @@ class MainWindow(QMainWindow):
     def _on_settings(self):
         old_mc = dict(self.config.get("mail_call", {}) or {})
         old_bbs = copy.deepcopy(self.config.get("bbs_list", []))
-        was = copy.deepcopy(self.bbs_combo.currentData())
         dlg = SettingsDialog(self.config, parent=self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
-            # Read now, not before: Bulletins → Refresh now may have used
-            # the toolbar while the window was open.
-            state = self._toolbar_state()
             self.config = dlg.get_config()
             save_config(self.config)
-            self._fill_mode_combo()
             # Stay on the BBS the toolbar was on. The rebuilt list starts at
             # its first entry, and the next Connect would call that one.
             idx = follow_bbs_entry(old_bbs, self.bbs_combo.currentIndex(),
@@ -7968,7 +7901,6 @@ class MainWindow(QMainWindow):
                 self.bbs_combo.setCurrentIndex(idx)
                 self.bbs_combo.blockSignals(False)
             self._on_combo_changed(self.bbs_combo.currentIndex())
-            self._toolbar_after_save(was, state)
             mycall = self.config.get("user", {}).get("callsign", "").upper()
             self.setWindowTitle(f"QtC - {mycall}" if mycall else "QtC")
             # Apply font size immediately — no restart needed
@@ -7978,6 +7910,8 @@ class MainWindow(QMainWindow):
                 self.config.get("app", {}).get("text_codec", "utf-8"))
             # Reload Mail-Call config (schedule/bbs_key/enabled may have changed)
             self._mc_scheduler.refresh()
+            # refresh() says nothing when the text is the same as before
+            self._mc_update_status(self._mc_status_label.text())
             QMessageBox.information(self, "Settings Saved",
                 f"Settings saved to {_config._CONFIG_PATH}.\n"
                 "Reconnect to apply any connection changes.")
@@ -7997,7 +7931,9 @@ class MainWindow(QMainWindow):
         mc = self.config.get("mail_call", {}) or {}
         if not mc.get("enabled"):
             return
-        if old_mc.get("enabled") and old_mc == mc:
+        # How the countdown looks has nothing to do with the modem
+        if old_mc.get("enabled") and (
+                {**old_mc, "indicator": ""} == {**mc, "indicator": ""}):
             return          # nothing on the Mail-Call tab changed
         if not self.btn_connect.isEnabled():
             return          # a live session holds the modem's ports
@@ -8071,7 +8007,7 @@ class MainWindow(QMainWindow):
             return (name, f"{host}:{port}")
 
     # Mail-Call retry tunables. The combined budget covers both channel-busy
-    # detections and VARA connect-failures — every attempt of either kind
+    # detections and modem connect-failures — every attempt of either kind
     # burns one credit. The slot deadline is a wall-clock safety net that
     # overrides the counter if anything keeps the slot active too long
     # (e.g. ping-pong between busy and connect-fail conditions).
@@ -8088,7 +8024,7 @@ class MainWindow(QMainWindow):
         Triggered by MailCallScheduler when a scheduled slot is crossed.
 
         Stamps per-slot state (_mc_active_entry, _mc_slot_deadline) and
-        delegates to _mc_attempt_vara_fire on VARA transports. The combined
+        delegates to _mc_attempt_vara_fire on RF transports. The combined
         retry budget (busy + connect-fail) and the wall-clock deadline are
         enforced inside that method. Telnet has no busy/RF failure modes
         and fires directly.
@@ -8114,7 +8050,7 @@ class MainWindow(QMainWindow):
 
         transport = entry.get("transport", "")
         if transport in VARA_MODEMS or transport in AGW_MODEMS:
-            # RF — VARA or packet: retry budget + slot deadline apply
+            # RF — any modem: retry budget + slot deadline apply
             self._mc_attempt_vara_fire(entry)
         else:
             # Telnet — no RF retry concept, fire and let _on_connected
@@ -8124,7 +8060,7 @@ class MainWindow(QMainWindow):
 
     def _mc_attempt_vara_fire(self, entry: dict, link_timed_out=False):
         """
-        Make a VARA Mail-Call attempt. Order of checks:
+        Make an RF Mail-Call attempt. Order of checks:
 
           1. Wall-clock slot deadline — rolls over if exceeded, no matter
              what the counter says (this is the ping-pong safety net).
@@ -8134,7 +8070,7 @@ class MainWindow(QMainWindow):
              time to link and report. The busy state used to be read from
              whatever modem the toolbar was on (Bill, 2026-12-23).
           4. Channel busy (VaraControl DCD) — burns one credit, schedules
-             a +MC_RETRY_SECONDS retry. RF politeness on top of VARA's own
+             a +MC_RETRY_SECONDS retry. RF politeness on top of the modem's own
              internal channel-clear wait.
           5. Clear — burns one credit and fires the connect. A connect-fail
              later triggers another retry via _on_error, which calls
@@ -8177,7 +8113,7 @@ class MainWindow(QMainWindow):
             self._mc_wait_for_link()
             return
 
-        # 4. Channel busy — increment and schedule retry. VARA only: AGW
+        # 4. Channel busy — increment and schedule retry. VARA-protocol only: AGW
         #    has no BUSY report, and the packet modems carrier-sense on
         #    their own before every transmission.
         if (entry.get("transport") in VARA_MODEMS
@@ -8278,7 +8214,7 @@ class MainWindow(QMainWindow):
             return
 
         # btn_connect goes False both when the user clicks Connect AND when
-        # VARA is recovering from our own failed attempt. _mc_active_entry
+        # the modem is recovering from our own failed attempt. _mc_active_entry
         # being set tells us the slot is still ours — only treat the disabled
         # button as a "manual session" if Mail-Call no longer owns the slot.
         if (not self.btn_connect.isEnabled()
@@ -8297,11 +8233,10 @@ class MainWindow(QMainWindow):
             remaining = self._mc_retry_deadline - now
             secs = max(0, int(remaining.total_seconds()))
             m, s = divmod(secs, 60)
-            self._mc_status_label.setText(
+            self._mc_update_status(
                 f"Mail-Call: retry "
                 f"{self._mc_tries_used}/{self.MC_MAX_TRIES} "
                 f"in {m}:{s:02d}")
-            self._mc_status_label.setVisible(True)
 
     def _mc_link_dropped(self) -> bool:
         """True when an error belongs to a Mail-Call session that had
@@ -8425,15 +8360,8 @@ class MainWindow(QMainWindow):
         self._mc_schedule_retry(entry)
 
     def _toolbar_state(self) -> dict:
-        """Which BBS the toolbar is on, and everything typed or picked."""
-        return {"entry": bbs_entry_key(self.bbs_combo.currentData() or {}),
-                "mode":  self.mode_combo.currentText(),
-                "bw":    self.bw_combo.currentText(),
-                "text":  [e.text() for e in self._toolbar_edits()]}
-
-    def _toolbar_edits(self):
-        return (self.call_edit, self.telnet_call_edit,
-                self.host_edit, self.port_edit)
+        """Which BBS the toolbar is on."""
+        return bbs_entry_key(self.bbs_combo.currentData() or {})
 
     def _mc_put_toolbar_back(self):
         """Return the toolbar to where the user left it before a run.
@@ -8456,35 +8384,14 @@ class MainWindow(QMainWindow):
             return
         idx = find_bbs_entry(
             [self.bbs_combo.itemData(i) for i in range(self.bbs_combo.count())],
-            before["entry"])
+            before)
         if idx < 0:
             return              # deleted from the BBS List meanwhile
         if self.bbs_combo.currentIndex() != idx:
             self.bbs_combo.setCurrentIndex(idx)
-        self._toolbar_refill(before)
-
-    def _toolbar_refill(self, state: dict):
-        """Put back what was typed or picked by hand (see _toolbar_state)."""
-        if self.mode_combo.findText(state["mode"]) >= 0:
-            self.mode_combo.setCurrentText(state["mode"])
-        if self.bw_combo.findText(state["bw"]) >= 0:
-            self.bw_combo.setCurrentText(state["bw"])
-        for edit, text in zip(self._toolbar_edits(), state["text"]):
-            edit.setText(text)
-
-    def _toolbar_after_save(self, was: dict, state: dict):
-        """Settings or the BBS List was saved and the toolbar reloaded.
-        Hand edits stay, unless the entry itself was changed: then what was
-        just saved is what the user wants to see."""
-        if was and self.bbs_combo.currentData() == was:
-            self._toolbar_refill(state)
 
     def _mc_load_entry(self, entry: dict) -> bool:
-        """Put this entry in the toolbar exactly as saved in the BBS List.
-
-        Connect uses what the toolbar shows, so a callsign, mode, bandwidth
-        or host left there by hand would go into an unattended call
-        (Bill, 2026-12-23)."""
+        """Pick this entry in the toolbar: Connect calls the one there."""
         matched_idx = find_bbs_entry(
             [self.bbs_combo.itemData(i) for i in range(self.bbs_combo.count())],
             bbs_entry_key(entry))
@@ -8496,14 +8403,7 @@ class MainWindow(QMainWindow):
         if self._mc_toolbar_before is None or now != self._mc_toolbar_set:
             self._mc_toolbar_before = now
         if self.bbs_combo.currentIndex() != matched_idx:
-            self.bbs_combo.setCurrentIndex(matched_idx)   # loads its fields
-        else:
-            self._on_combo_changed(matched_idx)           # reload them
-        saved = self.bbs_combo.itemData(matched_idx)
-        p = VARA_MODEMS.get(saved.get("transport"))
-        if p and p["bw"] and saved.get("bw") not in p["bw"]:
-            # None saved: the toolbar would keep the one it had
-            self.bw_combo.setCurrentText(p["bw_default"])
+            self.bbs_combo.setCurrentIndex(matched_idx)
         self._mc_toolbar_set = self._toolbar_state()
         return True
 
@@ -8522,9 +8422,33 @@ class MainWindow(QMainWindow):
             self._mc_firing = False
 
     def _mc_update_status(self, text: str):
-        """Show/hide and update the Mail-Call status label in the status bar."""
+        """New Mail-Call status: the line in the status bar, or the large
+        block in the toolbar, whichever is picked. Never both."""
+        large = mailcall.indicator(self.config) == "large"
         self._mc_status_label.setText(text)
-        self._mc_status_label.setVisible(bool(text))
+        self._mc_status_label.setVisible(bool(text) and not large)
+        self._mc_update_block()
+
+    def _mc_update_block(self):
+        """Draw the large countdown from how things stand right now."""
+        if mailcall.indicator(self.config) != "large":
+            self._mc_block_timer.stop()
+            self._mc_block_action.setVisible(False)
+            return
+        if not self._mc_block_timer.isActive():
+            self._mc_block_timer.start()
+        retry, running = None, ""
+        if self._mc_retry_pending and self._mc_retry_deadline:
+            retry = (self._mc_tries_used, self.MC_MAX_TRIES,
+                     (self._mc_retry_deadline - datetime.now()).total_seconds())
+        elif self._mc_session_owned:
+            entry = self._mc_active_entry or mailcall.find_entry(self.config)
+            running = (entry or {}).get("callsign") or "the BBS"
+        parts = mailcall.large_parts(
+            self.config, self._mc_scheduler._next_fire,
+            self._mc_scheduler._now(), running, retry)
+        self._mc_block.show_parts(parts, self._mc_status_label.text())
+        self._mc_block_action.setVisible(parts is not None)
 
     def _mc_handle_skipped(self, reason: str):
         """Scheduler reported a skipped fire — log it to the Debug view."""
@@ -8589,7 +8513,7 @@ class MainWindow(QMainWindow):
         "Compatible with: VARA HF, VARA FM, AX.25 packet<br>"
         "(Direwolf, QtSoundModem), and Telnet.<br>"
         "Emerging modems tested: Data2G, Mercury, VardeFM.<br><br>"
-        "© 2025–2026 Bill Johnson, KC9MTP<br>"
+        "© 2025–2027 Bill Johnson, KC9MTP<br>"
         "Free software under the GNU GPL v3. No warranty."
     )
 
@@ -8714,12 +8638,7 @@ class MainWindow(QMainWindow):
     def _set_status(self, text: str,
                     connected: bool = False,
                     connecting: bool = False):
-        # Elide long text with … so it doesn't get hard-clipped in the toolbar
-        fm = self.conn_label.fontMetrics()
-        elided = fm.elidedText(
-            f"  {text}", Qt.TextElideMode.ElideRight,
-            self.conn_label.maximumWidth() - 8)
-        self.conn_label.setText(elided)
+        self.conn_label.setText(text)   # shortens itself to fit
         # Status bar always shows full text
         if not self._prog_bar.isVisible():
             self.status_label.setText(text)
@@ -8729,7 +8648,7 @@ class MainWindow(QMainWindow):
             color = "#00cc44"
         else:
             color = "#888888"
-        self.conn_light.setStyleSheet(f"color:{color}; font-size:18px;")
+        self.conn_light.setStyleSheet(self._LIGHT_QSS.format(color))
 
     # A close while linked quits when the worker reports Disconnected -
     # the modem's word, not a clock (2026-12-04). The backstop only covers

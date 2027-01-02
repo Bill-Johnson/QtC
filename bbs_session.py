@@ -1,5 +1,8 @@
-# QtC v1.1.0-dev — bbs_session.py  (built 2026-12-31)
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# QtC v1.1.0-dev — bbs_session.py  (built 2027-01-01)
+# QtC — A multi-modem BBS mail client for amateur radio.
+# Connects to LinBPQ/BPQ32 nodes over RF modems, packet, and Telnet.
+#
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -44,7 +47,7 @@ from typing import List, Optional
 #   ACK/NAK: single byte from receiver after each frame
 #
 # Telnet caveat: data bytes of 0xFF are mangled by Telnet IAC stripping.
-#   VaraHF/FM transports are unaffected.  In practice BBS files are text
+#   RF modem transports are unaffected.  In practice BBS files are text
 #   and rarely contain 0xFF, but it is a known limitation.
 
 _YAPP_SOH = 0x01   # Start of header
@@ -236,7 +239,7 @@ class YappReceiver:
             f"as a command.")
 
     def _user_aborted(self) -> bool:
-        """True once the GUI's Abort button has set the transport flag.
+        """True once a typed `a` in the GUI has set the transport flag.
         Same flag the mail and bulletin downloads watch, so one button
         covers every kind of transfer."""
         return bool(getattr(self.transport, "abort_requested",
@@ -1512,7 +1515,9 @@ class BBSSession:
         # says nothing after its welcome, so there only silence ends it.
         # The quiet clock starts once the server has answered the password
         # (its first line), so a slow Internet hop can't run it out first.
-        landing = self.transport.read_until("\n", timeout=15)
+        # CR or LF: LinBPQ's FBB port ends its lines with a bare CR, and
+        # waiting for an LF there cost 15 s at every login (2027-01-01).
+        landing, _ = self.transport.read_until_any(["\n", "\r"], timeout=15)
         if self._link_up():
             landing += self._await_bbs_prompt(
                 self.TELNET_LANDING_QUIET_SECS, self.TELNET_NUDGE_SECS)
@@ -1620,7 +1625,7 @@ class BBSSession:
 
     def _rf_login(self) -> bool:
         """
-        RF login sequence — VARA HF/FM, or AX.25 packet through an AGW
+        RF login sequence — a VARA-protocol modem, or AX.25 packet through an AGW
         modem (Direwolf, (Qt)SoundModem).
 
         Calls transport.connect(), which brings up the RF link — VARA's
@@ -1718,11 +1723,31 @@ class BBSSession:
     }
 
     def _registration_field(self, text: str):
-        """Return the field name if text contains a registration prompt, else None."""
-        t = text.lower()
-        for field, keywords in self.REGISTRATION_PROMPTS:
-            if any(kw in t for kw in keywords):
-                return field
+        """Return the field the BBS is asking for right now, else None.
+
+        A question is the last thing the BBS says before it waits, and it
+        ends in '>', ':' or '?' (or has a bare '>' on the line below). The
+        same words higher up are only text: a sysop's sign-on message that
+        listed "1. Your Name ... 4. Using the ZIP command" was taken for
+        the name question, so `bbs` was never sent (issue #12, 2027-01-01).
+        """
+        lines = [l.strip() for l in re.split(r"[\r\n]+", text) if l.strip()]
+        if not lines:
+            return None
+        if lines[-1] == ">":
+            # A sysop can word the question over more than one line.
+            asked = lines[-4:-1]
+        elif lines[-1][-1] in ">:?":
+            asked = lines[-1:]
+        else:
+            return None
+        for line in reversed(asked):
+            if self._registration_invite(line):
+                continue        # names a command, asks nothing
+            t = line.lower()
+            for field, keywords in self.REGISTRATION_PROMPTS:
+                if any(kw in t for kw in keywords):
+                    return field
         return None
 
     def _registration_invite(self, text: str) -> bool:
@@ -1774,7 +1799,10 @@ class BBSSession:
         # keeps asking "your name?" must not get answers on the air forever.
         # LinBPQ asks at most four questions (name, QTH, zip, home BBS).
         for _round in range(self.MAX_REGISTRATION_ROUNDS):
-            if by_command is None and self._registration_invite(current):
+            # A question being asked now goes first: a sign-on message above
+            # it may name the same commands.
+            if (by_command is None and not self._registration_field(current)
+                    and self._registration_invite(current)):
                 t = current.lower()
                 by_command = [
                     f for f, kws in self.REGISTRATION_PROMPTS
@@ -1877,7 +1905,7 @@ class BBSSession:
 
         size_hint  — known size in bytes from LM listing.  Used to
                      calculate a sensible timeout so large messages
-                     don't get cut off at slow VARA speeds.
+                     don't get cut off on slow RF links.
 
         Timeout logic:
           At 88 bps VARA HF, each RF frame carries ~43 bytes and takes
@@ -2612,6 +2640,14 @@ class BBSSession:
         if hasattr(self.transport, "set_terminal_mode"):
             self.transport.set_terminal_mode(False)
 
+        # Telnet: the file's bytes must come through unchanged. Off again once
+        # the line is text, below.
+        set_binary = getattr(self.transport, "set_binary", lambda on: None)
+        set_binary(True)
+
+        # True after a clean finish with no prompt: the GUI then says that
+        # the BBS is ready (Bill, 2027-01-01).
+        self.download_prompt_missing = False
         aborted  = False
         receiver = None
         try:
@@ -2688,6 +2724,7 @@ class BBSSession:
                 except Exception:
                     tail = ""
                 if not re.search(r'de\s+\S+>', tail):
+                    self.download_prompt_missing = True
                     self._log("SYS", "YAPP closed cleanly — the BBS is "
                                      "ready for the next command.")
             else:
@@ -2714,6 +2751,7 @@ class BBSSession:
                         r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', tail)
                     if cleaned.strip():
                         self._log("RX", cleaned)
+            set_binary(False)
             self.transport.flush_input()
             if hasattr(self.transport, "set_terminal_mode"):
                 self.transport.set_terminal_mode(True)

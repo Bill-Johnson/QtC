@@ -109,8 +109,8 @@ For bulletins, QtC asks the BBS for one page of each ticked category (the BBS co
 ### Your first check: only the newest few
 
 The first time QtC checks bulletins on your Home BBS, it doesn't hand you weeks of
-backlog. It keeps only the newest **2 per category on VARA HF or packet**, or **3 on
-faster links such as VARA FM or Telnet**, and marks the older ones as already seen.
+backlog. It keeps only the newest **2 per category on an HF modem or packet**, or **3 on
+an FM modem or Telnet**, and marks the older ones as already seen.
 After that, each check offers only what's new since the last one. As the Bulletins tab
 puts it: *RF just isn't 1 Gb/s fiber, and both the BBS and the frequency are shared
 with other ops.*

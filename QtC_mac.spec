@@ -1,5 +1,5 @@
 # QtC_mac.spec — PyInstaller build spec for QtC macOS app
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # Usage (run from the repo folder, in a shell — see BUILD_MAC.md):
 #   python3 -m PyInstaller --clean --noconfirm QtC_mac.spec
@@ -182,7 +182,7 @@ app = BUNDLE(
         'NSHighResolutionCapable': 'True',
         'CFBundleName': 'QtC',
         'CFBundleDisplayName': 'QtC',
-        'NSHumanReadableCopyright': 'Copyright (C) 2025-2026 Bill Johnson, KC9MTP',
+        'NSHumanReadableCopyright': 'Copyright (C) 2025-2027 Bill Johnson, KC9MTP',
         # Shown in Finder's Get Info and by About QtC. CFBundleShortVersionString
         # keeps the "-dev" suffix (e.g. "1.1.0-dev") so the dev-build banner
         # doesn't look like a numbered release; CFBundleVersion is numeric-only

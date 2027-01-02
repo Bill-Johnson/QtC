@@ -48,19 +48,11 @@ check("no btn_terminal left", not hasattr(w, "btn_terminal"))
 check("no btn_debug left", not hasattr(w, "btn_debug"))
 check("view_combo exists with 3 entries", w.view_combo.count() == 3,
       [w.view_combo.itemText(i) for i in range(3)])
-check("Abort button is named Abort", w.btn_abort.text() == "⏹ Abort",
-      repr(w.btn_abort.text()))
-check("Abort starts disabled", not w.btn_abort.isEnabled())
+check("no Abort button left", not hasattr(w, "btn_abort"))
 
-# (Qt)SoundModem became a working transport 2026-10-03 — the toolbar Mode
-# dropdown must offer it and turn it into a soundmodem entry.
-modes = [w.mode_combo.itemText(i) for i in range(w.mode_combo.count())]
-check("toolbar Mode offers (Qt)SoundModem", "(Qt)SoundModem" in modes, modes)
-w.tb_stack.setCurrentIndex(0)        # RF panel, whatever entry loaded
-w.mode_combo.setCurrentText("(Qt)SoundModem")
-check("toolbar (Qt)SoundModem -> soundmodem transport",
-      w._get_active_bbs_entry().get("transport") == "soundmodem")
-check("toolbar hides BW for (Qt)SoundModem", w.bw_combo.isHidden())
+for gone in ("mode_combo", "call_edit", "bw_combo", "host_edit", "port_edit",
+             "btn_save_bbs", "tb_stack"):
+    check(f"toolbar: no {gone} left", not hasattr(w, gone))
 
 # J5, 2026-09-28: on GNOME/Wayland Enter PRESSES a focused button, so a
 # quick-button click followed by Enter at a page prompt re-sent LL 20
@@ -73,18 +65,12 @@ focusable = [b.text() for b in w.terminal.findChildren(QPushButton)
 check("no Terminal button can take keyboard focus", not focusable, focusable)
 
 # File downloads cannot be aborted (Bill, 2026-09-28) — LinBPQ commits the
-# whole file to the link, so the button stays dead through every YAPP
-# progress update and says why, then goes back to its normal tooltip.
-w.btn_abort.setToolTip(w._ABORT_TIP_YAPP)     # what the Get File path sets
+# whole file to the link, so `a` must not be taken for an abort there.
 for done in (46, 2622, 5209):
     w._on_yapp_progress(done, 5209, "SunTzuChptr1.txt")
-check("Abort stays disabled through a YAPP transfer",
-      not w.btn_abort.isEnabled())
-check("its tooltip says file downloads cannot be aborted",
-      "cannot be aborted" in w.btn_abort.toolTip(), w.btn_abort.toolTip())
+check("a YAPP transfer never counts as a mail download",
+      not w._mail_downloading)
 w._on_yapp_done("/tmp/x.txt", "x.txt")
-check("tooltip goes back to the mail/bulletin wording after YAPP",
-      w.btn_abort.toolTip() == w._ABORT_TIP)
 
 # The dropdown and the function keys must agree in both directions.
 w.view_combo.setCurrentIndex(w.VIEW_TERMINAL)

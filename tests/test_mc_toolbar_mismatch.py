@@ -128,24 +128,11 @@ spin(6, lambda: calls or any("try 2/5" in l for l in log))
 check("a retry checks its own modem too",
       not calls and any("channel busy (try 2/5)" in l for l in log), log)
 
-check("typed callsign is not called",
-      same(run(ON_FREE, ON_FREE, lambda: w.call_edit.setText("W1WRONG")),
-           ON_FREE), calls)
-check("changed bandwidth is not used",
-      same(run(ON_FREE, ON_FREE, lambda: w.bw_combo.setCurrentText("2300")),
-           ON_FREE), calls)
-check("changed mode is not used",
-      same(run(ON_FREE, ON_FREE,
-               lambda: w.mode_combo.setCurrentText("VARA FM")), ON_FREE), calls)
-got = run(NO_BW, NO_BW, lambda: w.bw_combo.setCurrentText("2300"))
+got = run(NO_BW, NO_BW)
 check("no bandwidth saved: the modem's default",
       got and got["bw"] == M.VARA_MODEMS["data2g"]["bw_default"], got)
-check("retyped Telnet host is not used",
-      same(run(TELNET, TELNET,
-               lambda: w.host_edit.setText("wrong.example")), TELNET), calls)
-check("packet: typed callsign is not called",
-      same(run(PACKET, PACKET, lambda: w.call_edit.setText("W1WRONG")),
-           PACKET), calls)
+check("Telnet: called as saved", same(run(TELNET, TELNET), TELNET), calls)
+check("packet: called as saved", same(run(PACKET, PACKET), PACKET), calls)
 
 check("toolbar changed while listening: still its own BBS",
       same(run(ON_FREE, TELNET, during=lambda: w.bbs_combo.setCurrentIndex(
@@ -191,15 +178,6 @@ run(ON_FREE, PACKET)
 check("during the session the toolbar shows the BBS in use",
       finish()[0] == "N0BBS-2")
 check("after the run it is back where it was left", bar()[0] == "N0BBS-6", bar())
-run(ON_FREE, NO_BW, lambda: (w.call_edit.setText("N7TYPED"),
-                             w.bw_combo.setCurrentText("2300")))
-finish()
-check("typed callsign and bandwidth come back too",
-      bar() == ("N7TYPED", "data2g", "2300"), bar())
-run(ON_FREE, TELNET, lambda: w.host_edit.setText("typed.example"))
-finish()
-check("typed Telnet host comes back too",
-      w._get_active_bbs_entry()["host"] == "typed.example", bar())
 run(ON_FREE, PACKET)
 w.bbs_combo.setCurrentIndex(LIST.index(TELNET)); finish()
 check("changed by the user meanwhile: left alone", bar()[0] == "N0BBS-5", bar())

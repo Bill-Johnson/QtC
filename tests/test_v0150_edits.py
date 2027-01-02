@@ -96,7 +96,6 @@ def prog_stub():
         append=lambda t, c=None: s.logged.append(t.strip()))
     s.terminal = types.SimpleNamespace(
         append=lambda t, c=None: s.term_logged.append(t.strip()))
-    s.btn_abort    = types.SimpleNamespace(setEnabled=lambda v: None)
     s._prog_bar    = types.SimpleNamespace(
         setValue=lambda v: s.pcts.append(v), setVisible=lambda v: None)
     s._prog_detail = types.SimpleNamespace(

@@ -120,6 +120,20 @@ same spot says why.
 
 ![The status bar, showing the next Mail-Call run](images/Mail_Call_Running.png)
 
+**Want it bigger?** In **Settings → 📬 Mail-Call !!!**, set **Countdown to the next run:** to
+**Large, in the toolbar**. It then shows as a colored block to the left of the view list,
+and not in the status bar:
+
+| Color | What it means |
+|---|---|
+| Green | Waiting for the next run |
+| Amber | Less than 5 minutes to go, or waiting to try again |
+| Blue | A run is going on now |
+| Red | Mail-Call can't run. Point at the block to see why. |
+
+With checks set minutes apart, it stays green until a run starts. With Mail-Call turned off,
+the block isn't there at all.
+
 ## What a run does
 
 A Mail-Call run does the same things as **⚡ Connect** from **📬 Mail View**, with three
@@ -205,7 +219,7 @@ on its own.
 ## Turning it off
 
 Un-tick **Enable scheduled Home BBS connections** and click **OK**. The status bar then
-says **Mail-Call: disabled**.
+says **Mail-Call: disabled**. The large countdown, if you use it, goes away.
 
 QtC may turn it off by itself and tell you why, for example if you change your Home BBS
 (connect to the new one by hand once, then turn Mail-Call back on), or if you delete the

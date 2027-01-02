@@ -1,5 +1,8 @@
-# QtC v1.1.0-dev — transport.py  (built 2026-12-31)
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# QtC v1.1.0-dev — transport.py  (built 2027-01-01)
+# QtC — A multi-modem BBS mail client for amateur radio.
+# Connects to LinBPQ/BPQ32 nodes over RF modems, packet, and Telnet.
+#
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -34,7 +37,7 @@ SUPPORTED_TEXT_CODECS = ("utf-8", "cp437", "cp850")
 # Security review 2026-11-23, #6: nothing used to bound what a station
 # could make QtC buffer. A host streaming text with no prompt grew the
 # receive buffer forever, and the silence-based timeout never fired while
-# bytes kept coming. 2 MB is hours of VARA/packet airtime and far beyond
+# bytes kept coming. 2 MB is hours of RF airtime and far beyond
 # any real BBS reply; past it the oldest bytes are dropped (the prompt we
 # wait for is at the end), and a read waiting on a prompt gives up as if
 # it had timed out. Silence timeouts are unchanged.
@@ -145,6 +148,10 @@ class TelnetTransport:
         # until Bill typed `b` twice (2026-12-03).
         self._on_disconnected_cb = None
         self._closing = False   # our own sign-off is in progress
+        # File data on a Telnet port, see set_binary().
+        self._binary   = False
+        self._after_cr = False  # the last byte received was a CR
+        self._raw_port = False  # CRs arrive without an LF
 
     def disconnect_budget_secs(self) -> float:
         """Longest a clean disconnect() can take: closing a socket."""
@@ -155,6 +162,41 @@ class TelnetTransport:
         answer, not news. Call BEFORE sending `b` — LinBPQ Telnet hangs
         up ~60 ms after it."""
         self._closing = True
+
+    def set_binary(self, on: bool):
+        """Carry bytes exactly, for a file transfer (YAPP). Turn on before
+        the command that starts it, off when the line is text again.
+
+        LinBPQ's ordinary Telnet port is made for typed lines (TelnetV6.c),
+        and broke every YAPP download in three ways (found 2027-01-01):
+          - It keeps what we send until a line ending comes, so YAPP's
+            2-byte replies never reached the BBS. An LF after them sends
+            them on, and LinBPQ drops the LF itself.
+          - It puts an LF after every CR, in file data too: taken out again.
+          - 255 is plain data there, not doubled and not a Telnet command.
+        Its FBB port changes nothing either way. Which one this is shows in
+        the text before: only the ordinary port has an LF after each CR."""
+        self._binary = on
+
+    def _from_binary(self, raw: bytes) -> bytes:
+        """Take out the LF the ordinary port put after each CR."""
+        if self._raw_port:
+            return raw
+        out = bytearray()
+        for b in raw:
+            if self._after_cr and b == 10:
+                self._after_cr = False
+                continue
+            self._after_cr = b == 13
+            out.append(b)
+        return bytes(out)
+
+    def _note_line_ends(self, text: bytes):
+        """Remember whether this port's CRs come with an LF."""
+        for b in text:
+            if self._after_cr:
+                self._raw_port = b not in (10, 0)
+            self._after_cr = b == 13
 
     def _socket_gone(self) -> bool:
         """The socket has closed (the BBS hung up, or we did): whatever is
@@ -309,6 +351,9 @@ class TelnetTransport:
             self.connected = False
             return b""
 
+        if self._binary:
+            return self._from_binary(raw)
+
         # Strip and respond to Telnet IAC negotiation
         # LinBPQ may send DO/WILL options on connect — we refuse them all
         cleaned = b""
@@ -326,6 +371,7 @@ class TelnetTransport:
             else:
                 cleaned += raw[i:i+1]
                 i += 1
+        self._note_line_ends(cleaned)
         return cleaned
 
     def flush_input(self):
@@ -483,15 +529,27 @@ class TelnetTransport:
             time.sleep(0.02)
 
     def send_raw(self, data: bytes):
-        """Send raw bytes without appending \\r\\n. Used for YAPP ACK/NAK bytes."""
+        """Send raw bytes without appending \\r\\n. Used for YAPP ACK/NAK
+        bytes. In binary mode the ordinary Telnet port gets the LF it waits
+        for, which it does not pass on (see set_binary)."""
         if not self.connected:
             raise ConnectionError("Not connected")
+        if self._binary and not self._raw_port:
+            data = data.replace(b"\r", b"\r\n")
+            if not data.endswith(b"\n"):
+                data += b"\n"
         self.sock.sendall(data)
 
 
 # ── VARA-protocol modems ──────────────────────────────────────────────
 # Everything that speaks VARA's TCP interface (command port + data port
 # on the next number). key = the BBS entry's "transport" value.
+#
+# "VARA" in the code names here (VARA_MODEMS, VaraTransport, VaraControl,
+# config["vara"]) means that protocol, not the VARA program: Mercury,
+# Data2G and VardeFM use it too. A new modem that speaks it only needs an
+# entry in VARA_MODEMS. The names and saved keys ("vara_hf") stay as they
+# are so existing settings files keep working.
 #
 #   bw / bw_default  bandwidth choices shown in QtC; [] = the modem sets
 #                    its own width (VardeFM's --mode) and QtC sends none
@@ -645,6 +703,11 @@ def vara_address(vara_cfg: dict, key: str):
     return host, cmd, data
 
 
+# AX.25 packet modems reached over AGW — transport key -> display name.
+AGW_MODEMS = {"direwolf": "Direwolf", "soundmodem": "(Qt)SoundModem"}
+AGW_DEFAULT_PORT = 8000   # Direwolf and QtSoundModem both default here
+
+
 def entry_vara_address(vara_cfg: dict, entry: dict):
     """(host, cmd_port, data_port) for a BBS entry on a VARA-protocol
     modem. The entry's own vara_host / vara_cmd_port win (set in its
@@ -666,6 +729,61 @@ def entry_vara_address(vara_cfg: dict, entry: dict):
 # (VARA HF on 80 m and on 40 m, say).
 _ENTRY_DETAILS = ("name", "freq", "bw", "vara_host", "vara_cmd_port",
                   "agw_port", "agw_radio_port", "telnet_port")
+
+
+def ready_bbs_entry(entry) -> dict:
+    """A BBS List entry as Connect needs it: a copy, with whatever an old or
+    hand-edited entry leaves out filled in. {} gives an empty VARA HF one."""
+    e = dict(entry or {})
+    t = e.get("transport") or "vara_hf"
+    if t != "telnet" and t not in VARA_MODEMS and t not in AGW_MODEMS:
+        t = "vara_fm"       # a name from an older version
+    e["transport"] = t
+    e["callsign"] = str(e.get("callsign") or "").strip().upper()
+    if t == "telnet":
+        e["host"] = str(e.get("host") or "").strip()
+        port = str(e.get("telnet_port") or "").strip()
+        e["telnet_port"] = int(port) if port.isdigit() else 8010
+        e["callsign"] = e["callsign"] or e["host"].upper().split(".")[0]
+    elif t in AGW_MODEMS:
+        e["vara_type"], e["bw"] = None, ""
+    else:
+        p = VARA_MODEMS[t]
+        e["vara_type"] = p["bw_style"]
+        if e.get("bw") not in p["bw"]:
+            e["bw"] = p["bw_default"] if p["bw"] else ""
+    return e
+
+
+def bbs_entry_labels(entries: list) -> list:
+    """(name, call, transport) for each entry, as the toolbar shows it.
+    Any that would read the same also get their frequency, and if that
+    doesn't tell them apart, their address."""
+    ready = [ready_bbs_entry(e) for e in entries]
+    out = []
+    for e in ready:
+        t, name = e["transport"], str(e.get("name") or "").strip()
+        how = ("Telnet" if t == "telnet" else AGW_MODEMS.get(t)
+               or f"{VARA_MODEMS[t]['name']} {e['bw']}".strip())
+        out.append(("" if name.upper() == e["callsign"] else name,
+                    e["callsign"], how))
+
+    def freq(e):
+        f = str(e.get("freq") or "").strip()
+        return f"{f} MHz" if f else ""
+
+    def address(e):
+        if e["transport"] == "telnet":
+            return f"{e['host']}:{e['telnet_port']}"
+        if e["transport"] in AGW_MODEMS:
+            return f"{e.get('host', '')}:{e.get('agw_port', '')}"
+        return "%s:%s" % entry_vara_address({}, e)[:2]
+
+    for extra in (freq, address):
+        same = [out.count(x) > 1 for x in out]
+        out = [(n, c, f"{how}, {extra(e)}" if twin and extra(e) else how)
+               for (n, c, how), e, twin in zip(out, ready, same)]
+    return out
 
 
 def bbs_entry_key(entry: dict) -> dict:
@@ -718,9 +836,9 @@ def follow_bbs_entry(old: list, idx: int, new: list) -> int:
 
 class VaraTransport:
     """
-    VARA HF/FM transport.
+    Transport for every VARA-protocol modem (see VARA_MODEMS).
 
-    VARA exposes two TCP ports:
+    The modem exposes two TCP ports:
       cmd_port  (default 8300) — ASCII command/response channel
       data_port (default 8301) — raw data stream (what goes over RF)
 
@@ -741,7 +859,7 @@ class VaraTransport:
     DISCONNECTED or BUSY notifications while BBSSession is reading data.
     """
 
-    # VARA command responses we care about
+    # Modem command responses we care about
     RESP_CONNECTED    = "CONNECTED"
     RESP_DISCONNECTED = "DISCONNECTED"
     RESP_BUSY_ON      = "BUSY ON"
@@ -790,10 +908,10 @@ class VaraTransport:
         self._cmd_sock  = None
         self._data_sock = None
 
-        self.connected  = False          # True once VARA says CONNECTED
-        self._lost_reason = None         # why VARA ended the link, if it did
+        self.connected  = False          # True once the modem says CONNECTED
+        self._lost_reason = None         # why the modem ended the link, if it did
         self._busy      = False          # Channel busy flag
-        self._buffer    = 0             # Bytes in VARA TX queue
+        self._buffer    = 0             # Bytes in the modem's TX queue
         self._last_send = 0.0           # time.time() of the last send()
         self._buffer_empty_since_send = True  # BUFFER 0 seen after it
         self._buffer_seen = False       # the modem reports BUFFER at all
@@ -837,7 +955,7 @@ class VaraTransport:
         # Optional PTTController — set by _make_session before connect()
         self.ptt: "PTTController | None" = None
 
-        # Optional callback fired when VARA sends DISCONNECTED unexpectedly
+        # Optional callback fired when the modem sends DISCONNECTED unexpectedly
         # (BBS or remote timeout). Set by SessionWorker to trigger GUI update.
         self._on_disconnected_cb = None
 
@@ -871,7 +989,7 @@ class VaraTransport:
             self._log(direction, text)
 
     def _send_cmd(self, cmd: str):
-        """Send a command to VARA command port.
+        """Send a command to the modem's command port.
 
         CR only, as the VARA spec says. Real VARA shrugged off CR+LF, but
         Mercury ends a line at CR alone, so the LF started the NEXT
@@ -1003,7 +1121,7 @@ class VaraTransport:
 
     def _cmd_monitor(self):
         """
-        Background thread — reads VARA command port continuously.
+        Background thread — reads the modem's command port continuously.
         Updates connected/busy/buffer state and logs responses.
         Called after initial connect handshake is complete.
         Exits cleanly if the socket is closed (remote or local disconnect).
@@ -1202,7 +1320,7 @@ class VaraTransport:
 
     def connect(self):
         """
-        Open command + data sockets, handshake with VARA, initiate RF connect.
+        Open command + data sockets, handshake with the modem, initiate RF connect.
         Raises ConnectionError if anything fails, ConnectCancelled if the
         operator pressed Disconnect first.
         """
@@ -1265,7 +1383,7 @@ class VaraTransport:
             raise ConnectionError(
                 f"Cannot reach {self.modem_name} data port {self.vara_host}:{self.data_port} — {e}")
 
-        # 3. Drain any startup banner VARA may send
+        # 3. Drain any startup banner the modem may send
         time.sleep(0.3)
         self._cmd_sock.settimeout(0.5)
         try:
@@ -1362,7 +1480,7 @@ class VaraTransport:
                     f"{self.modem_name} could not connect to {self.target_call} — station not responding")
             elif upper.startswith(self.RESP_BUSY_ON):
                 self._emit("SYS", "Channel busy — waiting…")
-                # keep waiting, VARA will retry
+                # keep waiting, the modem will retry
             elif upper == "PTT ON":
                 if self.ptt:
                     self.ptt.tx()
@@ -1572,7 +1690,7 @@ class VaraTransport:
     set_view_streaming = TelnetTransport.set_view_streaming
 
     def send(self, text):
-        """Send text over RF via VARA data port."""
+        """Send text over RF via the modem's data port."""
         if not self.connected:
             raise ConnectionError(f"{self.modem_name} not connected")
         if isinstance(text, str):
@@ -1664,7 +1782,7 @@ class VaraTransport:
 
     def read_until(self, expected: str, timeout: int = 30) -> str:
         """
-        Read from VARA data port until expected string appears.
+        Read from the modem's data port until expected string appears.
         Consumes from _data_buf — never calls recv() (the reader thread does).
         Same interface as TelnetTransport.read_until().
         """
@@ -2537,7 +2655,7 @@ class AGWTransport:
 
 class VaraControl:
     """
-    Persistent connection to VARA's command and data ports.
+    Persistent connection to a VARA-protocol modem's command and data ports.
 
     Holds both port 8300 (cmd) and port 8301 (data) open continuously
     while the app is running — exactly like LinBPQ and VARA Terminal do.
@@ -2776,7 +2894,7 @@ class VaraControl:
 
     def send(self, cmd: str) -> bool:
         """
-        Send a single command to VARA.  Tries to reconnect once if the
+        Send a single command to the modem.  Tries to reconnect once if the
         socket has gone stale.  Returns True if the send succeeded.
         """
         for attempt in range(2):

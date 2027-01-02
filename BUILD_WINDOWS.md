@@ -1,5 +1,5 @@
 # BUILD_WINDOWS.md — Building the QtC Windows exe
-<!-- Copyright (C) 2025-2026 Bill Johnson, KC9MTP -->
+<!-- Copyright (C) 2025-2027 Bill Johnson, KC9MTP -->
 
 Builds `QtC.exe` on Windows with PyInstaller, straight from a git clone of
 the repo, and zips it for the GitHub Release.

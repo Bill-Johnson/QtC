@@ -1,8 +1,8 @@
-# QtC v1.1.0-dev — session_runner.py  (built 2026-12-31)
-# VARA BBS Client — A modern BBS client for LinBPQ/BPQ32 nodes
-# via VARA HF, VARA FM, and Telnet.
+# QtC v1.1.0-dev — session_runner.py  (built 2027-01-01)
+# QtC — A multi-modem BBS mail client for amateur radio.
+# Connects to LinBPQ/BPQ32 nodes over RF modems, packet, and Telnet.
 #
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -37,14 +37,11 @@ import time
 
 from transport import TelnetTransport
 from transport import VARA_MODEMS, entry_vara_address
+from transport import AGW_MODEMS, AGW_DEFAULT_PORT
 from transport import ConnectCancelled
 from bbs_session import BBSSession, DownloadAborted, SendAbandoned
 from config import save_config, entry_page_limit
 import credentials
-
-# AX.25 packet modems reached over AGW — transport key -> display name.
-AGW_MODEMS = {"direwolf": "Direwolf", "soundmodem": "(Qt)SoundModem"}
-AGW_DEFAULT_PORT = 8000   # Direwolf and QtSoundModem both default here
 
 # Carried on sig_yapp_error to mean "the user pressed Abort", which is not
 # a failure and must not raise an error box. A sentinel rather than a second
@@ -146,7 +143,7 @@ class SessionRunner:
         if transport == "telnet":
             t = TelnetTransport(e["host"], e["telnet_port"], timeout=30)
             t._log = lambda d, txt: self.sig_log.emit(f"[{d}] {txt.strip()}")
-            # BBS hung up on its own — update the GUI like VARA / AGW do
+            # BBS hung up on its own — update the GUI like the modems do
             t._on_disconnected_cb = lambda: self.sig_disconnected.emit()
             user_info = {k: self.config["user"].get(k, "")
                          for k in ("name", "qth", "zip", "home_bbs")}
@@ -195,7 +192,7 @@ class SessionRunner:
             if self._cancel_requested:
                 t._cancel_evt.set()
 
-            # Wire remote-disconnect callback so BBS/VARA timeout updates the GUI
+            # Wire remote-disconnect callback so a BBS/modem timeout updates the GUI
             t._on_disconnected_cb = lambda: self.sig_disconnected.emit()
 
             # Attach PTT controller if configured (COM RTS/DTR, flrig, rigctld)
@@ -252,7 +249,7 @@ class SessionRunner:
                 max_frame_data=128 if transport == "soundmodem" else 256,
             )
             t._log = lambda d, txt: self.sig_log.emit(f"[{d}] {txt.strip()}")
-            # BBS or modem ended the link — update the GUI like VARA does
+            # BBS or modem ended the link — update the GUI like the other modems do
             t._on_disconnected_cb = lambda: self.sig_disconnected.emit()
             # No PTTController here: the modem keys the radio itself, or
             # VOX does. AGW has no PTT ON/OFF message for QtC to act on.
@@ -657,7 +654,7 @@ class SessionRunner:
 
         # First bulletin connect to this BBS — keep only the newest few per
         # category and tombstone the rest, so a new user is not handed a
-        # backlog. VARA HF and packet are slow, so cap tighter there.
+        # backlog. HF modems and packet are slow, so cap tighter there.
         first_connect = bull_key not in visited
         _t = self.bbs_entry.get("transport", "vara_hf")
         first_keep = 2 if (VARA_MODEMS.get(_t, {}).get("bw_style") == "hf"

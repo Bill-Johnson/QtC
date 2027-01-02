@@ -1,8 +1,8 @@
-# QtC v1.1.0-dev — database.py  (built 2026-12-31)
-# VARA BBS Client — A modern BBS client for LinBPQ/BPQ32 nodes
-# via VARA HF, VARA FM, and Telnet.
+# QtC v1.1.0-dev — database.py  (built 2027-01-01)
+# QtC — A multi-modem BBS mail client for amateur radio.
+# Connects to LinBPQ/BPQ32 nodes over RF modems, packet, and Telnet.
 #
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -19,7 +19,7 @@
 # ---------------------------------------------------------------------------
 
 """
-database.py — SQLite storage for VARA BBS Client
+database.py — SQLite storage for QtC
 Inbox, outbox, sent, drafts — all per-operation connections (no persistent handle).
 """
 

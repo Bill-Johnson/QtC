@@ -287,6 +287,6 @@ Write-Host "  QtC $VERSION installed successfully!" -ForegroundColor Green
 Write-Host ""
 Write-Host "  To run: Double-click the QtC shortcut on your Desktop"
 Write-Host ""
-Write-Host "  VARA HF must be running before connecting." -ForegroundColor Yellow
+Write-Host "  Your modem program must be running before connecting." -ForegroundColor Yellow
 Write-Host ""
 Read-Host "Press Enter to exit"

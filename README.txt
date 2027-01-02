@@ -9,17 +9,16 @@ Development branch "dev" · Linux · Windows 11 · Raspberry Pi
   "Get the dev branch" below).
 
   Right now dev is 1.1.0-dev: work toward the next release, 1.1. It is
-  1.0.0 plus the changes below. The full list is at the top of the
+  1.0.1 plus the changes below. The full list is at the top of the
   VERSION file.
 
   NOTE: QTC — Q-code for "I have messages for you."
 
 QtC is a modern desktop BBS client for amateur radio operators.
-It connects to LinBPQ / BPQ32 nodes via VARA HF, VARA FM, AX.25 packet
-(through Direwolf or UZ7HO SoundModem / QtSoundModem), Telnet, and the
-emerging open-source modems Data2G, Mercury and VardeFM. It handles
-mail download, bulletin subscriptions, compose, send, address book, and a
-clean three-pane GUI.
+It connects to LinBPQ / BPQ32 nodes over RF modems, AX.25 packet and Telnet.
+Use whichever modem your BBS runs: the ones QtC supports are listed under
+Transports, below. It handles mail download, bulletin subscriptions,
+compose, send, address book, and a clean three-pane GUI.
 
 Developed by Bill Johnson KC9MTP — Valparaiso, Indiana.
 
@@ -34,6 +33,8 @@ New on dev since 1.0
 - Signature for new messages and replies, in Settings -> App
 - Mail-Call for sysops: check your own BBS over Telnet as often as every
   10 minutes
+- Mail-Call countdown: keep the small one in the status bar, or pick a
+  large one in the toolbar, in Settings -> Mail-Call !!!
 - Move to Drafts takes a message back out of the Outbox to fix or hold it
 - Right-click a message to reply. Reply now fills in @ Home BBS from
   your Address Book
@@ -214,17 +215,16 @@ Transports
   the system keyring if you turn that on in Settings > App
 - Emerging modems — Data2G, Mercury and VardeFM, open-source modems
   that use VARA's control scheme, so each is simply another choice in
-  the Mode and Transport drop-downs, always listed beside VARA (no
+  the Transport drop-down, always listed beside VARA (no
   switch to turn on). Each BBS entry keeps its own modem,
   Host / Command port and timing, and QtC names the modem in the
   toolbar, the BBS List and the status line, so it is always clear
   which one you are on. A modem only talks to the same modem at the
   other station, not to VARA — so the BBS must run the same modem
-- Modem on another computer — any modem (VARA HF / FM, Direwolf,
-  SoundModem, Data2G, Mercury, VardeFM) can run on a different computer
-  on your network. Put that computer's address in the BBS entry's Host,
-  for example 192.168.1.50 instead of 127.0.0.1. Many operators keep
-  SoundModem or VARA on a separate Windows PC
+- Modem on another computer — any modem can run on a different
+  computer on your network. Put that computer's address in the BBS entry's
+  Host, for example 192.168.1.50 instead of 127.0.0.1. Many operators keep
+  the modem on a separate Windows PC
 - PTT — RTS or DTR via serial port, with both lines set low before QtC
   opens the port, so opening it does not key the radio; defensive
   flow-control flags for Digirig / CP2105 setups. This is mainly for
@@ -280,8 +280,8 @@ Bulletins
   Notifications entry whenever a brand-new category appears on your BBS
 - Selection dialog with size estimates — prune before pulling over slow RF
 - First-visit backlog management — only the newest few bulletins per
-  category are kept on a new install (2 on VARA HF and packet, 3 on the
-  roomier VARA FM / Telnet paths); skipped bulletins are tombstoned and
+  category are kept on a new install (2 on HF modems and packet, 3 on the
+  roomier FM-modem / Telnet paths); skipped bulletins are tombstoned and
   never reappear
 - 120-day tombstone cleanup on every launch
 
@@ -305,10 +305,9 @@ Mail-Call !!! — scheduled unattended sessions
   operation is limited to certain segments, and QtC cannot see your dial
   frequency, so verifying it is yours to do
 
-YAPP file transfer (RF)
+YAPP file transfer
 - Pull files from the BBS files area using the WA7MBL YAPP protocol
-  over any RF modem: VARA HF / FM, AX.25 packet, Data2G, Mercury and
-  VardeFM
+  over any RF modem, packet included, or over Telnet
 - Stall-watchdog tuned for weak HF — no premature aborts at 61 bps
 - A file download cannot be stopped once it starts — the BBS has already
   committed the whole file to the link — so over RF QtC asks before the
@@ -334,11 +333,10 @@ UI / UX
 - Character-set selector — decode BBS content as UTF-8 (default), CP437
   (DOS graphics), or CP850 (DOS Latin-1) in Settings -> App, so
   box-drawing / line-art bulletins render correctly
-- Abort button — stop a mail or bulletin download that QtC is running
-  and return the BBS to its command prompt with the BBS's own "A"
-  command. You stay connected. It is greyed out during a YAPP file
-  transfer, which cannot be stopped, and in Terminal view, where the A
-  quick button does the same job
+- Stop a download — in Terminal view, type a or click the A quick button to
+  stop a mail or bulletin download that QtC is running. You stay connected.
+  What the BBS has already handed to the modem still arrives first. YAPP
+  file transfers cannot be stopped
 - View dropdown — switch between Mail, Terminal and Debug from the
   toolbar, or with F2 / F3 / F4
 - Message search — real-time filter with scope dropdown and amber
@@ -418,7 +416,7 @@ Once installed, launch QtC from your applications menu or type qtc in a terminal
 Pi notes:
 - VARA HF does not run natively on Pi — most Pi users have the best luck with
   Pi-Apps and Winetricks
-- For a pure Telnet setup (LAN node), no VARA or PTT needed
+- For a pure Telnet setup (LAN node), no modem or PTT needed
 - PTT serial ports: /dev/ttyUSB0, /dev/ttyACM0, etc.
 - Serial port permission error? Run: sudo usermod -aG dialout $USER
   then log out and back in
@@ -475,7 +473,7 @@ Step 3 — Run
   This is expected for unsigned executables and only appears once.
 
 Windows notes:
-- VARA, Direwolf or SoundModem must be running before you click Connect
+- Your modem program must be running before you click Connect
 - Windows Firewall may ask to allow QtC on ports 8300/8301 — click Allow access
 - SoundModem on a separate Windows PC: set that PC's network to Private —
   SoundModem's firewall rule blocks Public networks, and QtC then cannot
@@ -496,8 +494,8 @@ First-Time Setup
 2. Go to the PTT tab — for VARA, select the serial port and signal (RTS
    recommended for Digirig), or CAT via flrig / rigctld for a radio
    keyed over CAT. Click OK
-3. Open File -> BBS List — add your BBS with its transport (VARA HF,
-   VARA FM, Direwolf, (Qt)SoundModem, Telnet, or an emerging modem).
+3. Open File -> BBS List — add your BBS with its transport (your
+   modem, or Telnet).
    A Telnet BBS gets its username and password here. Each entry also has
    a Page limit (OP): keep it around 20 on slow HF, raise it (or 0 for
    off) on fast links
@@ -598,8 +596,8 @@ Emerging Modems Setup (Data2G, Mercury, VardeFM)
 
 Using more than one modem: give each its own Command port (for example
 Data2G on 8310, Mercury on 8320) and make a BBS entry for each one.
-Picking the entry picks the modem, and its name shows in the toolbar
-Mode list, the BBS List Type column and the status line
+Picking the entry picks the modem, and its name shows in the toolbar,
+the BBS List Type column and the status line
 ("Connected · N0CALL-1 (Data2G BW500)").
 
 Measured settings, levels, timings and known quirks for each modem are
@@ -659,7 +657,6 @@ Known Limitations
   Linux (Xiegu X6100). Other radios — reports welcome
 - Raspberry Pi: not yet tested on a Pi; use 64-bit Raspberry Pi OS
 - YAPP upload not yet implemented (download only)
-- YAPP over Telnet is unreliable — use an RF modem for file transfer
 - A YAPP file download cannot be stopped once it has started
 - Windows exe available as a separate release asset — no Python required
   (see releases page)

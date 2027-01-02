@@ -1,5 +1,5 @@
 # QtC — macOS tests and test build
-# Copyright (C) 2025-2026 Bill Johnson, KC9MTP
+# Copyright (C) 2025-2027 Bill Johnson, KC9MTP
 #
 # Runs the offline tests and builds QtC.app on GitHub's own Macs, one Apple
 # Silicon and one Intel. The zips are for testing only, not release downloads:
